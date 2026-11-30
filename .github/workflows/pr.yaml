@@ -15,8 +15,15 @@ concurrency:
 jobs:
   lint-and-format:
     runs-on: ubuntu-latest
+    permissions:
+      # Commits format and docs fixes to the pull request branch.
+      contents: write
     steps:
+      # Check out the branch itself, not the merge commit, so fixes commit onto it.
       - uses: actions/checkout@v7
+        with:
+          repository: ${{ github.event.pull_request.head.repo.full_name }}
+          ref: ${{ github.head_ref }}
 
       - uses: jdx/mise-action@v4.2.3
         with:
@@ -31,6 +38,15 @@ jobs:
       - name: Docs
         run: mise docs
 
+      # A run started by the bot's push waits for a maintainer to approve it.
+      - name: Auto Commit
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        uses: stefanzweifel/git-auto-commit-action@v7
+        with:
+          commit_message: "chore: automated linting"
+          commit_user_name: auto-gen-bot
+
+      # Passes once fixes are committed. The token cannot push to a fork, so a fork's pull request fails here.
       - name: Check for uncommitted changes
         run: |
           git diff --exit-code

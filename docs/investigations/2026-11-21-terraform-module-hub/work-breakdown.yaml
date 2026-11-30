@@ -78,19 +78,15 @@ items:
       .github/dependabot.yml covering the terraform ecosystem across /modules/*/* in one grouped monthly PR, plus
       github-actions. Add an MIT LICENSE at the hub root, matching the module repositories' MIT-LICENSE. Extend pr.yaml
       to run tofu init -backend=false and tofu validate on changed modules and tofu test where tests exist, to cover
-      every module when a PR changes the root toolchain or the run is dispatched, to report the combined result from one
-      job with a fixed name, and to accept workflow_dispatch. In the hub's update-deps.yaml, add a job after
-      the reusable workflow that dispatches pr.yaml on the PR branch, because a PR opened with GITHUB_TOKEN starts no
-      workflow run. Leave reusable-update-deps.yaml unchanged; other repositories call it. Delete the
-      .terraform.lock.hcl files in modules/aws/s3 and modules/aws/sqs and add the name to .gitignore; OpenTofu reads a
-      lock file in a root module alone, and no module repository commits one.
+      every module when a PR changes the root toolchain, and to report the combined result from one job with a fixed
+      name. Delete the .terraform.lock.hcl files in modules/aws/s3 and modules/aws/sqs and add the name to .gitignore;
+      OpenTofu reads a lock file in a root module alone, and no module repository commits one.
     acceptance_criteria:
       - A PR touching modules/aws/s3 runs tofu validate and tofu test for s3 only.
       - A PR with a module that fails validation fails the fixed-name check, and a PR that touches neither a module nor
         the root toolchain passes it.
-      - A PR that changes the OpenTofu pin in mise.toml, and a dispatched run, validate and test every module.
+      - A PR that changes the OpenTofu pin in mise.toml validates and tests every module.
       - Dependabot opens one grouped PR covering providers in both modules/aws/s3 and modules/aws/sqs.
-      - The weekly devex dependency PR runs PR CI on its head commit.
       - The hub tracks no .terraform.lock.hcl, and .gitignore lists the name.
       - GitHub requests review from @project-init/Admin on every hub PR.
       - The hub root holds an MIT LICENSE matching the module repositories' MIT-LICENSE.
@@ -105,23 +101,20 @@ items:
     parent: INIT-001
     title: "Move dependency versions from module READMEs to one hub table"
     description: >-
-      A Dependabot bump changes the versions terraform-docs writes into a module README, so its PR fails the docs drift
-      check. In .terraform-docs.yml, hide the requirements, providers, and modules sections, regenerate every module
-      README, and rewrite the handwritten text in modules/aws/s3/README.md that names dependency versions, the tracked
-      lock file, and the pinned OpenTofu version. Pin terraform-docs in mise.toml, where latest gives devex nothing to
-      bump and lets a new release change every README outside the weekly PR. Add a mise task that writes
-      each module's provider constraints and module versions to one table in modules/README.md, formatted so mise format
-      leaves it unchanged. Keep that task out of mise docs, so PR CI never regenerates the table. In the weekly
-      update-deps.yaml command, run it after the upgrade, followed by mise docs and mise format, so the weekly PR
-      carries every file a tool bump regenerates.
+      A Dependabot bump changes the versions terraform-docs writes into a module README, so every bump rewrites the
+      README of each module it touches. In .terraform-docs.yml, hide the requirements, providers, and modules sections,
+      regenerate every module README, and rewrite the handwritten text in modules/aws/s3/README.md that names
+      dependency versions, the tracked lock file, and the pinned OpenTofu version. Pin terraform-docs in mise.toml,
+      where latest gives devex nothing to bump and lets a new release change every README outside the weekly PR. Add a
+      mise task that writes each module's provider constraints and module versions to one table in modules/README.md,
+      formatted so mise format leaves it unchanged. Keep that task out of mise docs, so PR CI never regenerates the
+      table. Run it in the weekly update-deps.yaml command after the upgrade, so the weekly PR refreshes the table.
     acceptance_criteria:
       - No module README lists a provider or module version.
-      - A PR that only bumps cloudposse/s3-bucket/aws in modules/aws/s3/main.tf passes PR CI, leaving modules/README.md
-        stale.
+      - A PR that only bumps cloudposse/s3-bucket/aws in modules/aws/s3/main.tf changes no README, and modules/README.md
+        stays stale until the weekly PR.
       - modules/README.md lists the provider constraints and module versions of s3 and sqs.
       - The weekly dependency PR carries a regenerated modules/README.md when a version changed.
-      - A weekly dependency PR that bumps oxfmt or terraform-docs passes the format and docs drift check with no
-        hand-pushed commit.
       - mise.toml pins terraform-docs to a version.
     depends_on: [WI-003]
     labels: [triaged]
@@ -140,8 +133,8 @@ items:
     acceptance_criteria:
       - tofu plan for the github account imports the hub's main ruleset and changes only its required status checks.
       - A hub PR whose fixed-name check failed, or never ran, cannot merge.
-      - A Dependabot PR satisfies the required check through its own CI run, and the weekly devex dependency PR through
-        its dispatched run.
+      - A Dependabot PR and the weekly devex dependency PR satisfy the required check on their head commit, after a
+        maintainer approves any run that a GITHUB_TOKEN push or PR started.
     depends_on: [WI-003, WI-016]
     labels: [triaged]
     estimate:

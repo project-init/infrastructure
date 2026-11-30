@@ -33,4 +33,5 @@ mise docs
 same directory layout are included automatically.
 
 Commit the generated documentation alongside your changes. Pull request CI runs formatting and documentation generation
-and fails if either produces uncommitted changes.
+and commits anything you missed to the pull request branch as `chore: automated linting`. A maintainer must approve the
+CI run that commit starts. Pull requests from forks get no commit; their CI fails on unformatted files instead.

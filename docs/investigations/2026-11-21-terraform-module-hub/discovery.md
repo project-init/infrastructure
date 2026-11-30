@@ -125,19 +125,19 @@ tags immutable, and org admins keep break-glass bypass. The same Terraform adds 
 `@project-init/Admin` create `aws/*` tags and blocks moving or deleting them. It also takes over the hub's hand-made
 `main` ruleset and requires the hub's CI check.
 
-**CI.** Hub PR CI keeps the format and docs drift check and adds `tofu init -backend=false && tofu validate` for changed
-modules, plus `tofu test` for any changed module with a `tests/` directory. A PR that changes the root toolchain, such
-as the OpenTofu pin, covers every module, as does a dispatched run. One job with a fixed name reports the combined
-result, and the hub's `main` ruleset requires it, so a failing PR cannot merge.
+**CI.** Hub PR CI keeps running format and docs generation and committing any changes to the PR branch, and adds
+`tofu init -backend=false && tofu validate` for changed modules, plus `tofu test` for any changed module with a `tests/`
+directory. A PR that changes the root toolchain, such as the OpenTofu pin, covers every module. One job with a fixed
+name reports the combined result, and the hub's `main` ruleset requires it, so a failing PR cannot merge. A run that a
+push or PR made with `GITHUB_TOKEN` starts, such as CI's own fix commit or the weekly dependency PR, waits for a
+maintainer to approve it.
 
 **Dependencies.** A hub `.github/dependabot.yml` updates Terraform dependencies across `/modules/*/*` in one grouped
-monthly PR and updates GitHub Actions. A bump must not fail the docs drift check, so `.terraform-docs.yml` hides the
-requirements, providers, and modules tables in every module README, and handwritten README text names no versions. One
-generated table in `modules/README.md` lists those versions for every module. PR CI never regenerates it; the weekly
-`update-deps.yaml` run does, so the table trails a merged bump by up to a week. devex keeps updating mise tools in that
-weekly PR. After the upgrade, the run also reruns `mise docs` and `mise format`, so a tool bump that changes generated
-output still passes the drift check. The PR is opened with `GITHUB_TOKEN`, which starts no workflow run, so the workflow
-dispatches PR CI on the PR's branch.
+monthly PR and updates GitHub Actions. A bump would otherwise rewrite the README of every module it touches, so
+`.terraform-docs.yml` hides the requirements, providers, and modules tables in every module README, and handwritten
+README text names no versions. One generated table in `modules/README.md` lists those versions for every module. PR CI
+never regenerates it; the weekly `update-deps.yaml` run does, so the table trails a merged bump by up to a week. devex
+keeps updating mise tools in that weekly PR.
 
 **Imports.** `scripts/import-module.sh` copies the `.tf` files, `examples/`, `tests/`, and README from a module
 repository's `main` into `modules/aws/<name>/` and records its highest `v*` tag's version as the module's baseline.
@@ -190,9 +190,9 @@ baseline.
   manage rulesets in Terraform. Rejected: each repository keeps its own toolchain pin, Dependabot queue, and unchecked
   release, and `s3` and `sqs` still need a publish path.
 - **Lockstep repo-wide versions.** Rejected: every module jumps to one shared version and releases with no changes.
-- **release-please in monorepo mode.** Rejected: its release PRs need an identity other than `GITHUB_TOKEN` to trigger
-  CI, which means either a second GitHub App to manage or a publisher key that can also approve hub PRs and push hub
-  tags.
+- **release-please in monorepo mode.** Rejected: its release PRs run CI only after a maintainer approves each run.
+  Avoiding that takes another identity: either a second GitHub App to manage or a publisher key that can also approve
+  hub PRs and push hub tags.
 - **Consumers on `git::` subdirectory sources.** Rejected: drops the registries and changes every consumer.
 - **A fine-grained PAT as publisher.** Rejected: tied to one person, expires, and bypasses rulesets only through that
   person's admin role.
@@ -227,7 +227,6 @@ App and holds its key. Contributors open PRs against the hub. Modules stay publi
 - Registering a new module repository on each registry takes a one-time manual step, which for OpenTofu is a submission
   issue on `opentofu/registry`; the `s3` and `sqs` pilot records the exact steps.
 - A Dependabot `directories` glob of `/modules/*/*` picks up every module, including modules added later.
-- A PR CI run that the weekly dependency workflow dispatches with `GITHUB_TOKEN` satisfies the required check on its PR.
 
 ## Unknowns
 
