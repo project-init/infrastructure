@@ -1,13 +1,13 @@
 [tools]
-opentofu = "1.13.9"
-awscli = "2.40.3"
+opentofu = "1.13.10"
+awscli = "2.42.5"
 terraform-docs = "latest"
 
 # SRE and Docs
 "github:project-init/devex" = "v0.26.0"
 
 # Markdown
-oxfmt = "0.79.0"
+oxfmt = "0.80.0"
 
 [settings]
 experimental = true
