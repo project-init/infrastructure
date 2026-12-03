@@ -19,6 +19,7 @@ items:
       - Every module release publishes to its terraform-aws-<name> repository and appears on the Terraform Registry and
         the OpenTofu Registry.
       - Consumers of the 17 existing modules resolve their pinned versions with no source changes.
+      - No repository in the organization references infrastructure.git as a module source.
       - The hub README documents adding a module, cutting a release, and registering a new module repository on both
         registries.
     depends_on: []
@@ -27,6 +28,7 @@ items:
   - id: WI-001
     kind: task
     parent: INIT-001
+    repository: project-init/infrastructure
     title: "Create the project-init-module-publisher GitHub App"
     description: >-
       Have an org admin create an organization GitHub App with contents write and workflows write permissions, install
@@ -47,6 +49,7 @@ items:
   - id: WI-002
     kind: task
     parent: INIT-001
+    repository: project-init/infrastructure-platform
     title: "Manage module repository rulesets, the hub tag ruleset, and the publisher installation in Terraform"
     description: >-
       In infrastructure-platform/terraform/accounts/github, add a csv/repos.csv column marking repositories published
@@ -54,8 +57,8 @@ items:
       disable issues, point the description at the hub, and manage github_repository_ruleset resources that restrict
       pushes to the App, block force-push and deletion, make v* tags immutable, and keep org admin bypass. Add a tag
       ruleset on project-init/infrastructure that lets only @project-init/Admin create aws/* tags and blocks moving or
-      deleting them. Add rows for terraform-aws-s3 and terraform-aws-sqs and mark them. When an existing repository is
-      imported, its row gets an import block that brings its hand-made ruleset under Terraform.
+      deleting them. Add rows for terraform-aws-s3 and terraform-aws-sqs and mark them. WI-017 and WI-018 hand the
+      existing repositories over, each as its import begins.
     acceptance_criteria:
       - tofu plan for the github account creates terraform-aws-s3 and terraform-aws-sqs with the new rulesets and App
         installation.
@@ -72,6 +75,7 @@ items:
   - id: WI-003
     kind: task
     parent: INIT-001
+    repository: project-init/infrastructure
     title: "Add shared CI, CODEOWNERS, and Dependabot to the hub root"
     description: >-
       Add .github/CODEOWNERS with "* @project-init/Admin" so the existing code-owner rule takes effect. Add
@@ -99,6 +103,7 @@ items:
   - id: WI-016
     kind: task
     parent: INIT-001
+    repository: project-init/infrastructure
     title: "Move dependency versions from module READMEs to one hub table"
     description: >-
       A Dependabot bump changes the versions terraform-docs writes into a module README, so every bump rewrites the
@@ -125,6 +130,7 @@ items:
   - id: WI-015
     kind: task
     parent: INIT-001
+    repository: project-init/infrastructure-platform
     title: "Require the hub's CI check on main through Terraform"
     description: >-
       In infrastructure-platform/terraform/accounts/github, bring the hub's hand-made main ruleset under Terraform with
@@ -144,6 +150,7 @@ items:
   - id: WI-004
     kind: feature
     parent: INIT-001
+    repository: project-init/devex
     title: "Teach devex sre release to release modules one at a time"
     description: >-
       In project-init/devex, extend devex sre release to find modules under modules/<provider>/<name>/ and release them
@@ -188,6 +195,7 @@ items:
   - id: WI-012
     kind: task
     parent: INIT-001
+    repository: project-init/infrastructure
     title: "Pin the hub to the per-module devex release"
     description: >-
       Bump the hub's devex pin in mise.toml to the release from WI-004, and record s3 and sqs baselines of 0.0.0 in
@@ -206,6 +214,7 @@ items:
   - id: WI-005
     kind: feature
     parent: INIT-001
+    repository: project-init/infrastructure
     title: "Build the module publish workflow and scripts/publish-module.sh"
     description: >-
       Add .github/workflows/publish-module.yaml, which runs on pushed aws/*-v* tags, holds a concurrency group per
@@ -213,11 +222,11 @@ items:
       discovery.md. Its last step dispatches .github/workflows/verify-module.yaml with the hub tag; that workflow polls
       both registries outside the publish environment, so the publish run ends before devex stops watching at 30
       minutes. GitHub cancels a pending run when a third queues in its concurrency group; devex reports a cancelled run
-      as failed, and the republish entry point recovers it. Add a workflow_dispatch entry point that republishes one hub tag, and a --dry-run flag that takes a
-      module and a hub ref, reads the public module repository without an App token, and prints the snapshot diff
-      without pushing. Prove the script criteria with --dry-run and tests, and the environment and concurrency criteria
-      by reviewing the workflow; WI-006 confirms the publish, registry poll, rerun, and GitHub Release on the first real
-      release.
+      as failed, and the republish entry point recovers it. Add a workflow_dispatch entry point that republishes one
+      hub tag, and a --dry-run flag that takes a module and a hub ref, reads the public module repository without an
+      App token, and prints the snapshot diff without pushing. Prove the script criteria with --dry-run and tests, and
+      the environment and concurrency criteria by reviewing the workflow; WI-006 confirms the publish, registry poll,
+      rerun, and GitHub Release on the first real release.
     acceptance_criteria:
       - The publish job runs in the publish environment and never force-pushes.
       - A tag on a commit unreachable from origin/main fails the job before it mints a token.
@@ -241,6 +250,7 @@ items:
   - id: WI-006
     kind: task
     parent: INIT-001
+    repository: project-init/infrastructure
     title: "Publish s3 and sqs v0.1.0 to new terraform-aws-s3 and terraform-aws-sqs repositories"
     description: >-
       Pilot the new-repository path. Dry-run s3 and sqs, then tag each at 0.1.0 with devex sre release --module=aws/s3
@@ -266,6 +276,7 @@ items:
   - id: WI-013
     kind: task
     parent: INIT-001
+    repository: project-init/infrastructure
     title: "Retire repo-wide releases in the hub"
     description: >-
       After the first per-module release, delete .github/workflows/release.yaml and .github/release-drafter.yml, and
@@ -283,6 +294,7 @@ items:
   - id: WI-014
     kind: task
     parent: INIT-001
+    repository: project-init/infrastructure
     title: "Add scripts/import-module.sh for importing a module repository"
     description: >-
       Add scripts/import-module.sh, which takes a module name, copies only the .tf files, examples/, tests/, and
@@ -305,23 +317,61 @@ items:
       value: 1
       unit: days
 
+  - id: WI-017
+    kind: task
+    parent: INIT-001
+    repository: project-init/infrastructure-platform
+    title: "Hand terraform-aws-subdomain to the publisher App"
+    description: >-
+      Mark terraform-aws-subdomain's csv/repos.csv row as published from the hub, add an import block that brings its
+      hand-made ruleset under Terraform, and apply, so WI-007 can publish over it.
+    acceptance_criteria:
+      - tofu plan for the github account imports terraform-aws-subdomain's existing branch ruleset and adds only the v*
+        tag ruleset.
+      - After apply, a push to terraform-aws-subdomain by a non-admin user is rejected.
+    depends_on: [WI-002, WI-006, WI-014]
+    labels: [triaged]
+    estimate:
+      value: 2
+      unit: hours
+
+  - id: WI-018
+    kind: task
+    parent: INIT-001
+    repository: project-init/infrastructure-platform
+    title: "Hand the remaining 16 module repositories to the publisher App"
+    description: >-
+      For each module WI-009 imports, mark its csv/repos.csv row as published from the hub with an import block for its
+      hand-made ruleset, and apply it before WI-009 runs scripts/import-module.sh for that module, one PR per module in
+      WI-009's order, so no fix merged in the module repository after the import copy is lost.
+    acceptance_criteria:
+      - Each repository keeps its current ruleset until its own row lands, so maintainers can release it until its
+        import.
+      - Each of the 16 repositories rejects pushes from anyone but the App and org admins.
+      - Terraform manages every ruleset on the 16 repositories.
+    depends_on: [WI-007]
+    labels: [triaged]
+    estimate:
+      value: 2
+      unit: days
+
   - id: WI-007
     kind: task
     parent: INIT-001
+    repository: project-init/infrastructure
     title: "Import subdomain and publish v0.1.1 over its existing repository"
     description: >-
-      Pilot the existing-repository path. Mark terraform-aws-subdomain's repos.csv row with an import block for its
-      existing ruleset and apply it in infrastructure-platform, which freezes the repository and lets the App push. Then
-      import it with scripts/import-module.sh, which records a 0.1.0 baseline, close its open Dependabot PRs, and
-      release v0.1.1 with devex sre release --module=aws/subdomain --bump patch. The snapshot replaces the repository's
-      old workflows and templates.
+      Pilot the existing-repository path once WI-017 has handed terraform-aws-subdomain to the App. Import it with
+      scripts/import-module.sh, which records a 0.1.0 baseline, close its open Dependabot PRs, and release v0.1.1 with
+      devex sre release --module=aws/subdomain --bump patch. The snapshot replaces the repository's old workflows and
+      templates.
     acceptance_criteria:
       - terraform-aws-subdomain main holds only module files, the hub's LICENSE, and the terraform-docs README with the
         hub note, and keeps its earlier history.
       - Both registries list project-init/subdomain/aws 0.1.1, and the verify workflow passes on its first run.
-      - Bumping infrastructure-platform to subdomain v0.1.1 produces a tofu plan with no changes.
+      - A tofu plan in infrastructure-platform with subdomain pinned to v0.1.1 shows no changes.
       - devex sre release --module=aws/subdomain --dry-run counts no commit that touches only modules/aws/s3.
-    depends_on: [WI-006, WI-014]
+    depends_on: [WI-006, WI-014, WI-017]
     labels: [triaged]
     estimate:
       value: 1
@@ -330,61 +380,96 @@ items:
   - id: WI-009
     kind: feature
     parent: INIT-001
+    repository: project-init/infrastructure
     title: "Import the remaining 16 registry modules into the hub"
     description: >-
-      Import each remaining terraform-aws-* module in its own PR using the subdomain pattern: mark the repos.csv row
-      with an import block for its existing ruleset and apply it in infrastructure-platform, then run
-      scripts/import-module.sh, close open Dependabot PRs, and release a patch version with --bump patch. Import secret
-      before vpn, then the rest by consumer count, lowest first, ending with version-manager and account-context. vpn
-      keeps its project-init/secret/aws v0.1.0 registry address. Name in each import PR title any unreleased change
-      the import script prints; today only simple-network has one, a cloudposse/dynamic-subnets bump from 3.0.1 to
-      3.1.1. After the last
-      import, have the org admin remove workflows write from the App; no later snapshot removes workflow files.
+      Import each remaining terraform-aws-* module in its own PR using the subdomain pattern, once WI-018 has applied
+      that module's repos.csv row: run scripts/import-module.sh, close open Dependabot PRs, and release a patch version
+      with --bump patch. Import secret before vpn, then the rest by consumer count, lowest first, ending with
+      version-manager and account-context. vpn keeps its project-init/secret/aws v0.1.0 registry address. Name in each
+      import PR title any unreleased change the import script prints; today only simple-network has one, a
+      cloudposse/dynamic-subnets bump from 3.0.1 to 3.1.1. After the last import, have the org admin remove workflows
+      write from the App; no later snapshot removes workflow files.
     acceptance_criteria:
       - All 16 modules live under modules/aws/ and pass tofu validate in hub CI.
+      - No module is imported before WI-018 applies its repos.csv row.
       - Each module has a patch release listed on both registries, published from the hub.
       - simple-network releases as 0.2.1, and its release notes name the cloudposse/dynamic-subnets bump to 3.1.1.
       - After the next weekly dependency PR, modules/README.md lists all 19 modules.
       - After the last import, the App holds contents write and metadata read only.
       - A bare devex sre release --module lists all 19 modules when each has releasable commits.
-      - Every terraform-aws-* repository rejects pushes from anyone but the App and org admins.
     depends_on: [WI-007]
     labels: [triaged]
     estimate:
-      value: 2
+      value: 1.5
       unit: weeks
 
   - id: WI-010
     kind: task
     parent: INIT-001
-    title: "Move s3 and sqs consumers from git sources to registry addresses"
+    repository: project-init/business-platform
+    title: "Move business-platform's s3 and sqs sources to registry addresses"
     description: >-
-      Replace the git:: sources for s3 and sqs in business-platform and data-platform (terraform/modules/main/s3.tf,
-      sqs.tf, flags.tf) and software-assembly-line (terraform/modules/main/context_bucket.tf,
-      terraform/modules/sal/work_queue.tf) with project-init/s3/aws and project-init/sqs/aws at 0.1.0.
+      Replace the git:: sources for s3 in terraform/modules/main/flags.tf and for sqs in terraform/modules/main/sqs.tf
+      with project-init/s3/aws and project-init/sqs/aws at 0.1.0.
     acceptance_criteria:
-      - No repository in the organization references infrastructure.git as a module source.
-      - tofu plan in each changed root shows no resource changes.
+      - No business-platform module source references infrastructure.git.
+      - tofu plan in each business-platform environment shows no resource changes.
     depends_on: [WI-006]
     labels: [triaged]
     estimate:
-      value: 2
+      value: 1
       unit: days
+
+  - id: WI-019
+    kind: task
+    parent: INIT-001
+    repository: project-init/data-platform
+    title: "Move data-platform's s3 and sqs sources to registry addresses"
+    description: >-
+      Replace the git:: sources in terraform/modules/main/s3.tf and terraform/modules/main/sqs.tf with
+      project-init/s3/aws and project-init/sqs/aws at 0.1.0.
+    acceptance_criteria:
+      - No data-platform module source references infrastructure.git.
+      - tofu plan in each data-platform environment shows no resource changes.
+    depends_on: [WI-006]
+    labels: [triaged]
+    estimate:
+      value: 4
+      unit: hours
+
+  - id: WI-020
+    kind: task
+    parent: INIT-001
+    repository: project-init/software-assembly-line
+    title: "Move software-assembly-line's s3 and sqs sources to registry addresses"
+    description: >-
+      Replace the git:: sources in terraform/modules/sal/s3.tf and terraform/modules/sal/sqs.tf, which pin the hub's
+      repo-wide tags v0.0.2 and v0.0.3, with project-init/s3/aws and project-init/sqs/aws at 0.1.0.
+    acceptance_criteria:
+      - No software-assembly-line module source references infrastructure.git.
+      - tofu plan in each software-assembly-line environment shows no resource changes.
+    depends_on: [WI-006]
+    labels: [triaged]
+    estimate:
+      value: 4
+      unit: hours
 
   - id: WI-011
     kind: task
     parent: INIT-001
+    repository: project-init/infrastructure
     title: "Document adding, releasing, and registering modules in the hub README"
     description: >-
       Add hub README guides for adding a module (directory layout, baseline in .sre/release.yaml, repos.csv row),
-      cutting a release (conventional commits, devex sre release --module or --changed, the publish and verify workflows,
-      republishing), registering a new module repository on both registries with the steps recorded in the
+      cutting a release (conventional commits, devex sre release --module or --changed, the publish and verify
+      workflows, republishing), registering a new module repository on both registries with the steps recorded in the
       WI-006 pilot, and recovering a version either registry missed.
     acceptance_criteria:
       - A reader can add and publish a new module following the README alone.
       - The registration guide covers both registries with the steps verified in the WI-006 pilot.
-      - The recovery guide covers the Terraform Registry's resync and, for OpenTofu, rerunning the verify workflow after the
-        next scan and raising an issue on opentofu/registry.
+      - The recovery guide covers the Terraform Registry's resync and, for OpenTofu, rerunning the verify workflow after
+        the next scan and raising an issue on opentofu/registry.
     depends_on: [WI-006]
     labels: [triaged]
     estimate:
