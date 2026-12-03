@@ -14,7 +14,7 @@ targets:
       # link_type: Blocks
       kind_mapping:
         initiative: Epic
-        feature: Story
+        feature: Feature
         task: Task
         defect: Bug
         research: Task
