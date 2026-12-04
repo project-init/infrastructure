@@ -47,17 +47,21 @@ The hub is mid-migration, so check that a piece exists before relying on it.
 
 ## Workflows and scripts
 
-- Keep logic out of workflow YAML. A `run:` step calls one mise task, as in `run: mise run test:module "$MODULE"`, or
-  one command a task already wraps, as in `run: mise format`. Put conditions, loops, pipes, and multi-command steps in a
-  script under `scripts/`. Anyone can then run the same check locally, and reviewers read shell in a shell file. Move an
-  existing inline step out when you change it.
+- Keep a `run:` step to two lines of shell, as `pr.yaml`'s "Check for uncommitted changes" step does. Move anything
+  longer into a script under `scripts/` and call its mise task, as in `run: mise run <task> "$MODULE"`. Anyone can then
+  run the same check locally, and reviewers read shell in a shell file. Move an existing step over two lines out when
+  you change it.
+- Keep workflow control in the workflow, whatever its length; it reads best next to the jobs it controls. Workflow
+  control reads only Actions state, such as `needs.*`, `steps.*.outputs`, and `github.*`, and decides pass, fail, or
+  what runs next, as when combining `needs.<job>.result` values into one result. Logic that inspects the repository or
+  runs tools is a check, even when it ends by writing `$GITHUB_OUTPUT`, so the two-line limit applies to it. A quick
+  test: if running it on a laptop would mean something, it is a check.
+- Leave the shell inline in a reusable workflow that other repositories call, such as `reusable-update-deps.yaml`. It
+  runs in the caller's checkout, where this repository's scripts do not exist.
 - Run every script under `scripts/` through a mise task in `.config/mise/conf.d/`. Workflows and people call the task,
   never the script.
 - Start each script with `#!/usr/bin/env bash`, a usage comment, and `set -eu`.
 - Pass workflow context to a step through `env:` and the task's arguments. Never interpolate `${{ }}` into a command.
-- Only Actions plumbing may wrap a task call inline, such as writing its output to `$GITHUB_OUTPUT`. A reusable workflow
-  that other repositories call, such as `reusable-update-deps.yaml`, keeps its shell inline, because it runs in the
-  caller's checkout, where this repository's scripts do not exist.
 - Once `pr.yaml` has a single result job for the `main` ruleset to require (INIT-1162), make a new PR check a dependency
   of that job rather than a required check of its own.
 
