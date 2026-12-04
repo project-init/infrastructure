@@ -1,0 +1,18 @@
+version: 2
+
+updates:
+  # One grouped monthly PR covers the providers of every module.
+  - package-ecosystem: terraform
+    directories:
+      - "/modules/*/*"
+    schedule:
+      interval: monthly
+    groups:
+      terraform-modules:
+        patterns:
+          - "*"
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: monthly

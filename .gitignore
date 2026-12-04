@@ -8,6 +8,8 @@ override.tf
 override.tf.json
 *_override.tf
 *_override.tf.json
+# Modules are published without a lock file; OpenTofu reads one only in a root module.
+.terraform.lock.hcl
 
 # Node
 node_modules/
