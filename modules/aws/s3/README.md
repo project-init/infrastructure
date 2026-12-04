@@ -101,7 +101,7 @@ No providers.
 
 | Name                                                  | Source                   | Version |
 | ----------------------------------------------------- | ------------------------ | ------- |
-| <a name="module_bucket"></a> [bucket](#module_bucket) | cloudposse/s3-bucket/aws | 4.12.0  |
+| <a name="module_bucket"></a> [bucket](#module_bucket) | cloudposse/s3-bucket/aws | 4.15.0  |
 
 ## Resources
 
