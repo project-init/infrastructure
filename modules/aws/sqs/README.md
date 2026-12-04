@@ -92,7 +92,7 @@ logs remain caller responsibilities.
 
 | Name                                                               | Version |
 | ------------------------------------------------------------------ | ------- |
-| <a name="provider_aws"></a> [aws](#provider_aws)                   | 6.58.0  |
+| <a name="provider_aws"></a> [aws](#provider_aws)                   | ~> 6.0  |
 | <a name="provider_terraform"></a> [terraform](#provider_terraform) | n/a     |
 
 ## Modules

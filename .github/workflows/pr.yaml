@@ -51,3 +51,75 @@ jobs:
         run: |
           git diff --exit-code
           test -z "$(git ls-files --others --exclude-standard)"
+
+  # Lists the modules this pull request must validate. A change to the root toolchain selects every module.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      modules: ${{ steps.select.outputs.modules }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ github.event.pull_request.head.repo.full_name }}
+          ref: ${{ github.head_ref }}
+          # The diff needs the base commit and the merge base.
+          fetch-depth: 0
+
+      - uses: jdx/mise-action@v4.2.3
+        with:
+          install: true
+          experimental: true
+          cache: true
+
+      - name: Select modules
+        id: select
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: echo "modules=$(mise run --quiet ci:changed-modules "$BASE_SHA" "$HEAD_SHA")" >> "$GITHUB_OUTPUT"
+
+  validate:
+    needs: changes
+    if: needs.changes.outputs.modules != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        module: ${{ fromJSON(needs.changes.outputs.modules) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ github.event.pull_request.head.repo.full_name }}
+          ref: ${{ github.head_ref }}
+
+      - uses: jdx/mise-action@v4.2.3
+        with:
+          install: true
+          install_args: opentofu
+          experimental: true
+          cache: true
+
+      - name: Validate and test
+        env:
+          MODULE: ${{ matrix.module }}
+        run: mise run ci:validate-module "$MODULE"
+
+  # The one check the main ruleset requires. It fails unless every job it needs passed or was skipped for lack of modules.
+  ci-result:
+    name: CI result
+    if: always()
+    needs: [lint-and-format, changes, validate]
+    runs-on: ubuntu-latest
+    env:
+      LINT: ${{ needs.lint-and-format.result }}
+      CHANGES: ${{ needs.changes.result }}
+      VALIDATE: ${{ needs.validate.result }}
+    steps:
+      - name: Check results
+        run: |
+          test "$LINT" = success
+          test "$CHANGES" = success
+          case "$VALIDATE" in
+            success|skipped) ;;
+            *) echo "validate: $VALIDATE" >&2; exit 1 ;;
+          esac
