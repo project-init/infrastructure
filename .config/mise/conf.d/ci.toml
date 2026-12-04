@@ -1,0 +1,14 @@
+##@ CI
+
+[tasks."ci:changed-modules"]
+description = "Print the JSON array of module directories a change from base to head must validate"
+usage = '''
+arg "<base>" help="Base commit SHA"
+arg "<head>" help="Head commit SHA"
+'''
+run = 'scripts/ci/changed-modules.sh "$usage_base" "$usage_head"'
+
+[tasks."ci:validate-module"]
+description = "Validate an OpenTofu module and run its tests"
+usage = 'arg "<module>" help="Module directory relative to the repository root"'
+run = 'scripts/ci/validate-module.sh "$usage_module"'

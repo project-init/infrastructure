@@ -65,32 +65,18 @@ jobs:
           # The diff needs the base commit and the merge base.
           fetch-depth: 0
 
+      - uses: jdx/mise-action@v4.2.3
+        with:
+          install: true
+          experimental: true
+          cache: true
+
       - name: Select modules
         id: select
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -eu
-          changed=$(git diff --name-only "$BASE_SHA...$HEAD_SHA")
-          all=false
-          if printf '%s\n' "$changed" | grep -Eq '^(mise\.toml|\.config/mise/|\.github/workflows/pr\.yaml$)'; then
-            all=true
-          fi
-          modules=()
-          for dir in modules/*/*/; do
-            dir=${dir%/}
-            [ -n "$(find "$dir" -maxdepth 1 -name '*.tf' -print -quit)" ] || continue
-            if [ "$all" = true ] || printf '%s\n' "$changed" | grep -q "^$dir/"; then
-              modules+=("$dir")
-            fi
-          done
-          if [ ${#modules[@]} -eq 0 ]; then
-            json='[]'
-          else
-            json=$(printf '%s\n' "${modules[@]}" | jq -R . | jq -sc .)
-          fi
-          echo "modules=$json" >> "$GITHUB_OUTPUT"
+        run: echo "modules=$(mise run --quiet ci:changed-modules "$BASE_SHA" "$HEAD_SHA")" >> "$GITHUB_OUTPUT"
 
   validate:
     needs: changes
@@ -116,13 +102,7 @@ jobs:
       - name: Validate and test
         env:
           MODULE: ${{ matrix.module }}
-        run: |
-          set -eu
-          tofu -chdir="$MODULE" init -backend=false -input=false
-          tofu -chdir="$MODULE" validate
-          if [ -d "$MODULE/tests" ]; then
-            tofu -chdir="$MODULE" test
-          fi
+        run: mise run ci:validate-module "$MODULE"
 
   # The one check the main ruleset requires. It fails unless every job it needs passed or was skipped for lack of modules.
   ci-result:
