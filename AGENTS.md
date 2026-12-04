@@ -1,0 +1,78 @@
+# AGENTS
+
+This repository is the hub for Project Init's public OpenTofu modules. We change, test, and release modules here, and
+each release publishes to the module's own `terraform-aws-<name>` repository, which the Terraform and OpenTofu
+registries serve. The [module hub discovery](docs/investigations/2026-11-21-terraform-module-hub/discovery.md)
+(INIT-1020) holds the design, and epic [INIT-1159](https://project-init.atlassian.net/browse/INIT-1159) tracks the work.
+
+## Where the hub is going
+
+The hub is mid-migration, so check that a piece exists before relying on it.
+
+- **Today:** the hub holds `s3` and `sqs`, and nothing publishes them yet. Consumers pin them through `git::` sources
+  and the repo-wide `v0.0.x` tags, which `devex sre release` cuts.
+- **Releases:** `devex sre release --module=aws/<name>` will tag `aws/<name>-vX.Y.Z` per module. Until that devex
+  release lands and the hub pins it, repo-wide releases stay.
+- **Publishing:** each module tag will run a workflow that pushes a snapshot of the module to `terraform-aws-<name>`
+  through a GitHub App. A second workflow then checks that both registries list the version.
+- **Imports:** the remaining public modules move here one PR at a time. Until a module is imported, change it in its own
+  `terraform-aws-<name>` repository, not here.
+
+## Modules
+
+- Keep a module at `modules/<provider>/<name>/` with only module code: `.tf` files, `examples/`, `tests/`, and a README.
+  CI, Dependabot, licensing, the toolchain, and templates live once at the repository root, so add no per-module
+  workflows, `mise.toml`, or license.
+- Commit no `.terraform.lock.hcl`. OpenTofu reads a lock file only in a root module, and every module here is a child
+  module.
+- Define no `provider` blocks. Declare `required_version` and `required_providers` in `versions.tf`, as `s3` and `sqs`
+  do.
+- Reference nothing outside the module's own directory: no `../` module sources, and no `file()` or template paths
+  beyond it. Each module publishes alone. Source another hub module by its registry address and a pinned version, as
+  `terraform-aws-vpn` uses `project-init/secret/aws`.
+- Keep account IDs and anything tied to Project Init's account model out. These modules are public; modules that need
+  the account model stay private in `infrastructure-platform`.
+- Consumers pin exact versions. Mark a change to a variable, an output, or a resource address as breaking, and give
+  consumers `moved` blocks so their plans stay clean.
+
+## Commits and releases
+
+- Write a conventional-commit PR title. Squash commit titles set the version bump and release notes: `feat` suggests a
+  minor bump, anything else a patch. With `allowMajorVersionBump: false`, a breaking change also suggests a minor bump.
+- Today every merged commit ships in the next repo-wide `v0.0.x` release. Once per-module releases land, only a commit
+  that touches a module's directory releases that module, and a root-only change, such as an OpenTofu bump, releases
+  nothing.
+- Never create, move, or delete a release tag by hand, and never push to a `terraform-aws-<name>` repository the hub
+  publishes; its contents come only from hub releases. Fix a bad release with a new patch release.
+
+## Workflows and scripts
+
+- Keep logic out of workflow YAML. A `run:` step calls one mise task, as in `run: mise run test:module "$MODULE"`, or
+  one command a task already wraps, as in `run: mise format`. Put conditions, loops, pipes, and multi-command steps in a
+  script under `scripts/`. Anyone can then run the same check locally, and reviewers read shell in a shell file. Move an
+  existing inline step out when you change it.
+- Run every script under `scripts/` through a mise task in `.config/mise/conf.d/`. Workflows and people call the task,
+  never the script.
+- Start each script with `#!/usr/bin/env bash`, a usage comment, and `set -eu`.
+- Pass workflow context to a step through `env:` and the task's arguments. Never interpolate `${{ }}` into a command.
+- Only Actions plumbing may wrap a task call inline, such as writing its output to `$GITHUB_OUTPUT`. A reusable workflow
+  that other repositories call, such as `reusable-update-deps.yaml`, keeps its shell inline, because it runs in the
+  caller's checkout, where this repository's scripts do not exist.
+- Once `pr.yaml` has a single result job for the `main` ruleset to require (INIT-1162), make a new PR check a dependency
+  of that job rather than a required check of its own.
+
+## Tooling
+
+- Use mise for the toolchain and for tasks, and prefer `mise run <task>` to calling a tool directly. Tasks listed in
+  `depends` run in parallel, so put steps that must run in order in the task's `run`.
+- Use OpenTofu, pinned once in `mise.toml`, not Terraform.
+- Test a module with `mise run test:module modules/aws/<name>`. Tests use mock providers, so they need no AWS
+  credentials; keep it that way.
+- Edit variable and output descriptions in the `.tf` files, and keep handwritten README text outside the `BEGIN_TF_DOCS`
+  and `END_TF_DOCS` markers. Run `mise format` and `mise docs` before pushing; the README says how PR CI handles what
+  you miss.
+
+## Planning
+
+- Plan multi-PR work as a discovery bundle under `docs/investigations/<YYYY-MM-DD>-<slug>/` with `devex discovery`, and
+  publish it to Jira project INIT. Give each work item the one repository it changes.
