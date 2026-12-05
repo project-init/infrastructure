@@ -30,7 +30,9 @@ mise docs
 ```
 
 `mise docs` updates every module README using the shared `.terraform-docs.yml` configuration. Modules added under the
-same directory layout are included automatically.
+same directory layout are included automatically. Module READMEs hide the requirements, providers, and modules sections,
+so a dependency bump never rewrites them. `modules/README.md` lists those versions in one table. Only the weekly
+dependency update regenerates it (`mise run docs:hub-table`), so it can trail a merged bump by up to a week.
 
 Commit the generated documentation alongside your changes. Pull request CI runs formatting and documentation generation
 and commits anything you missed to the pull request branch as `chore: automated linting`. A maintainer must approve the

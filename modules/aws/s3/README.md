@@ -1,6 +1,6 @@
 # AWS S3 module
 
-Small wrapper around `cloudposse/s3-bucket/aws` version `4.12.0`.
+Small wrapper around `cloudposse/s3-bucket/aws`.
 
 The caller supplies the complete bucket name, Cloud Posse label context, tags, and lifecycle rules. Naming conventions,
 workload IAM, Firehose, Glue, and EventBridge remain caller responsibilities.
@@ -86,23 +86,6 @@ minimum.
 
 <!-- BEGIN_TF_DOCS -->
 
-## Requirements
-
-| Name                                                                     | Version            |
-| ------------------------------------------------------------------------ | ------------------ |
-| <a name="requirement_terraform"></a> [terraform](#requirement_terraform) | >= 1.3.0           |
-| <a name="requirement_aws"></a> [aws](#requirement_aws)                   | >= 6.22.0, < 7.0.0 |
-
-## Providers
-
-No providers.
-
-## Modules
-
-| Name                                                  | Source                   | Version |
-| ----------------------------------------------------- | ------------------------ | ------- |
-| <a name="module_bucket"></a> [bucket](#module_bucket) | cloudposse/s3-bucket/aws | 4.12.0  |
-
 ## Resources
 
 No resources.
@@ -137,12 +120,13 @@ No resources.
 
 <!-- END_TF_DOCS -->
 
-The caller supplies the AWS provider configuration. Cloud Posse also requires the Time provider. The tracked lockfile
-records resolved provider versions for this module's development and tests; consuming roots use their own lockfiles.
+The caller supplies the AWS provider configuration. Cloud Posse also requires the Time provider. The module commits no
+lock file; consuming roots use their own. [`modules/README.md`](../../README.md) lists the provider constraints and
+module versions.
 
 ## Validation and tests
 
-Run from the repository root using the mise-pinned OpenTofu 1.11.4:
+Run from the repository root using the mise-pinned OpenTofu:
 
 ```sh
 mise run test:module modules/aws/s3
@@ -167,8 +151,8 @@ existing bucket migration is free of changes.
 The wrapper's internal Cloud Posse module is named `bucket`. Keep this name stable because it forms part of every
 managed resource address.
 
-Data Platform currently calls Cloud Posse 4.12.0 directly through `module.event_analytics_bucket`. Introducing this
-wrapper adds `module.bucket` to the resource addresses even when the outer module name remains unchanged.
+Data Platform currently calls Cloud Posse directly through `module.event_analytics_bucket`. Introducing this wrapper
+adds `module.bucket` to the resource addresses even when the outer module name remains unchanged.
 
 The following mapping is derived from configuration, not verified live state. Before migrating, compare it with the
 staging state resource inventory.
@@ -230,8 +214,8 @@ In the separate consuming PR:
    now fixed inside the wrapper.
 3. Add the moved blocks after checking the staging resource inventory. Leave workload IAM, Firehose, Glue, and
    EventBridge configuration in place.
-4. Initialize using the consuming root's provider lockfile. Confirm its AWS provider satisfies `>= 6.22.0, < 7.0.0`;
-   review any required provider upgrade separately from the extraction.
+4. Initialize using the consuming root's provider lockfile. Confirm its AWS provider satisfies the constraint in
+   `modules/README.md`; review any required provider upgrade separately from the extraction.
 5. Review the staging plan. All eight existing resources should map to their new addresses without recreation or
    unintended configuration changes. Confirm bucket outputs, tags, encryption, HTTPS policy, public-access controls,
    ownership, versioning, and lifecycle settings are preserved.
