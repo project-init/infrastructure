@@ -1,7 +1,8 @@
 [tools]
 opentofu = "1.13.10"
 awscli = "2.42.5"
-terraform-docs = "latest"
+terraform-docs = "0.25.1"
+jq = "1.8.1"
 
 # SRE and Docs
 "github:project-init/devex" = "v0.26.0"

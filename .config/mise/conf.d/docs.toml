@@ -12,3 +12,8 @@ for module in modules/*/*/; do
     terraform-docs --config .terraform-docs.yml "$module"
 done
 """
+
+# Not a dependency of `docs`: PR CI must never regenerate the table. The weekly update-deps workflow runs it.
+[tasks."docs:hub-table"]
+description = "Write every module's provider constraints and module versions to modules/README.md"
+run = "scripts/docs/hub-table.sh && oxfmt modules/README.md"
