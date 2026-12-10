@@ -4,6 +4,8 @@ release:
   # Per-module settings for modules/<provider>/<name>/, released as <provider>/<name>-vX.Y.Z. A module with no
   # <provider>/<name>-v* tag yet releases from its baseline.
   modules:
+    aws/rds:
+      baseline: 0.5.0
     aws/s3:
       baseline: 0.0.0
     aws/sqs:
