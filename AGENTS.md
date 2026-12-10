@@ -9,11 +9,11 @@ registries serve. The [module hub discovery](docs/investigations/2026-11-21-terr
 
 The hub is mid-migration, so check that a piece exists before relying on it.
 
-- **Today:** the hub holds `s3` and `sqs`, and nothing publishes them yet. Consumers pin them through `git::` sources
-  and the repo-wide `v0.0.x` tags, which `devex sre release` cuts.
+- **Today:** the hub holds `s3` and `sqs`. Consumers that pin them through `git::` sources use the repo-wide `v0.0.x`
+  tags, which stay but are no longer cut.
 - **Releases:** `mise run release --module=aws/<name>` tags `aws/<name>-vX.Y.Z` per module, starting from the module's
-  baseline in `.sre/release.yaml` until it has a tag. Repo-wide releases stay on until the first per-module release
-  (WI-013).
+  baseline in `.sre/release.yaml` until it has a tag. Repo-wide releases are off (`repoWide: false`), so
+  `devex sre release` needs `--module` or `--changed`.
 - **Publishing:** each module tag runs `publish-module.yaml`, which pushes a snapshot of the module to
   `terraform-aws-<name>` through a GitHub App. `verify-module.yaml` then checks that both registries list the version.
   [docs/module-publisher-app.md](docs/module-publisher-app.md) describes both and how to republish.
@@ -42,9 +42,8 @@ The hub is mid-migration, so check that a piece exists before relying on it.
 
 - Write a conventional-commit PR title. Squash commit titles set the version bump and release notes: `feat` suggests a
   minor bump, anything else a patch. With `allowMajorVersionBump: false`, a breaking change also suggests a minor bump.
-- Today every merged commit ships in the next repo-wide `v0.0.x` release. Once per-module releases land, only a commit
-  that touches a module's directory releases that module, and a root-only change, such as an OpenTofu bump, releases
-  nothing.
+- Only a commit that touches a module's directory releases that module, and a root-only change, such as an OpenTofu
+  bump, releases nothing.
 - Never create, move, or delete a release tag by hand, and never push to a `terraform-aws-<name>` repository the hub
   publishes; its contents come only from hub releases. Fix a bad release with a new patch release.
 
