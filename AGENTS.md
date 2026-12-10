@@ -33,6 +33,20 @@ The hub is mid-migration, so check that a piece exists before relying on it.
 - Reference nothing outside the module's own directory: no `../` module sources, and no `file()` or template paths
   beyond it. Each module publishes alone. Source another hub module by its registry address and a pinned version, as
   `terraform-aws-vpn` uses `project-init/secret/aws`.
+- In `examples/` and README usage, source the module by its registry address with the version line commented out, as
+  Cloud Posse does, so no example names a version that goes stale:
+
+  ```hcl
+  module "subdomain" {
+    source = "project-init/subdomain/aws"
+    # Project Init recommends pinning every module to a specific version
+    # version = "vX.X.X"
+    ...
+  }
+  ```
+
+  A module that uses another hub module still pins that module's version in its own `.tf` files.
+
 - Keep account IDs and anything tied to Project Init's account model out. These modules are public; modules that need
   the account model stay private in `infrastructure-platform`.
 - Consumers pin exact versions. Mark a change to a variable, an output, or a resource address as breaking, and give
