@@ -11,8 +11,9 @@ The hub is mid-migration, so check that a piece exists before relying on it.
 
 - **Today:** the hub holds `s3` and `sqs`, and nothing publishes them yet. Consumers pin them through `git::` sources
   and the repo-wide `v0.0.x` tags, which `devex sre release` cuts.
-- **Releases:** `devex sre release --module=aws/<name>` will tag `aws/<name>-vX.Y.Z` per module. Until that devex
-  release lands and the hub pins it, repo-wide releases stay.
+- **Releases:** `mise run release --module=aws/<name>` tags `aws/<name>-vX.Y.Z` per module, starting from the module's
+  baseline in `.sre/release.yaml` until it has a tag. Repo-wide releases stay on until the first per-module release
+  (WI-013), and no workflow publishes module tags until WI-005 lands.
 - **Publishing:** each module tag will run a workflow that pushes a snapshot of the module to `terraform-aws-<name>`
   through a GitHub App. A second workflow then checks that both registries list the version.
 - **Imports:** the remaining public modules move here one PR at a time. Until a module is imported, change it in its own
