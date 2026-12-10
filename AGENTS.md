@@ -17,8 +17,9 @@ The hub is mid-migration, so check that a piece exists before relying on it.
 - **Publishing:** each module tag runs `publish-module.yaml`, which pushes a snapshot of the module to
   `terraform-aws-<name>` through a GitHub App. `verify-module.yaml` then checks that both registries list the version.
   [docs/module-publisher-app.md](docs/module-publisher-app.md) describes both and how to republish.
-- **Imports:** the remaining public modules move here one PR at a time. Until a module is imported, change it in its own
-  `terraform-aws-<name>` repository, not here.
+- **Imports:** the remaining public modules move here one PR at a time, each with `mise run import:module <name>`, which
+  copies the module from `terraform-aws-<name>`'s `main`, records its baseline, and prints unreleased changes for the PR
+  title. Until a module is imported, change it in its own `terraform-aws-<name>` repository, not here.
 
 ## Modules
 
