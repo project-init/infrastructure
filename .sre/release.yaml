@@ -1,6 +1,7 @@
 release:
   allowMajorVersionBump: false
-  # Repo-wide v0.0.x releases stay on until the first per-module release (WI-013 sets repoWide: false).
+  # Repo-wide releases are off; the published v0.0.x tags stay. Release with --module or --changed.
+  repoWide: false
   # Per-module settings for modules/<provider>/<name>/, released as <provider>/<name>-vX.Y.Z. A module with no
   # <provider>/<name>-v* tag yet releases from its baseline.
   modules:
