@@ -13,9 +13,10 @@ The hub is mid-migration, so check that a piece exists before relying on it.
   and the repo-wide `v0.0.x` tags, which `devex sre release` cuts.
 - **Releases:** `mise run release --module=aws/<name>` tags `aws/<name>-vX.Y.Z` per module, starting from the module's
   baseline in `.sre/release.yaml` until it has a tag. Repo-wide releases stay on until the first per-module release
-  (WI-013), and no workflow publishes module tags until WI-005 lands.
-- **Publishing:** each module tag will run a workflow that pushes a snapshot of the module to `terraform-aws-<name>`
-  through a GitHub App. A second workflow then checks that both registries list the version.
+  (WI-013).
+- **Publishing:** each module tag runs `publish-module.yaml`, which pushes a snapshot of the module to
+  `terraform-aws-<name>` through a GitHub App. `verify-module.yaml` then checks that both registries list the version.
+  [docs/module-publisher-app.md](docs/module-publisher-app.md) describes both and how to republish.
 - **Imports:** the remaining public modules move here one PR at a time. Until a module is imported, change it in its own
   `terraform-aws-<name>` repository, not here.
 

@@ -45,10 +45,10 @@ publish step. business-platform and data-platform consume those two through `git
 through the repo-wide tags `v0.0.2` and `v0.0.3`. The `sqs` example references `project-init/sqs/aws` 0.1.0, which
 nobody has published yet.
 
-**INIT-685 designed this once.** Its [investigation](../2026_%207_22_terraform_monorepo/problem.md) proposed importing
-the 17 modules, versioning each with release-please, and syncing them out with `git subtree split`. Nobody built it.
-Since then, the hub reset its layout on 2026-08-09 and replaced release-please with repo-wide tags cut by
-`devex sre release` on 2026-11-16. This discovery differs from INIT-685 in four ways:
+**INIT-685 designed this once.** Its [investigation](../2026_7_22_terraform_monorepo/problem.md) proposed importing the
+17 modules, versioning each with release-please, and syncing them out with `git subtree split`. Nobody built it. Since
+then, the hub reset its layout on 2026-08-09 and replaced release-please with repo-wide tags cut by `devex sre release`
+on 2026-11-16. This discovery differs from INIT-685 in four ways:
 
 - It syncs with snapshot commits. A plain subtree split produces history unrelated to each module repository's `main`,
   and pushing it needs the force-push their rulesets block.

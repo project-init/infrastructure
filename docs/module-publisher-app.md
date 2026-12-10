@@ -34,10 +34,8 @@ from `aws/*` tags, removes any other deployment policy, and gives admins no bypa
 pull request cannot deploy to the environment, so it never sees the key. GitHub's `*` matches no `/`, so `aws/*` matches
 `aws/s3-v0.1.0`. Rerun the task to reset the environment; it replaces anything set by hand.
 
-Until the tag ruleset that lets only `@project-init/Admin` create `aws/*` tags (WI-002) exists, anyone who can push to
-the hub can push an `aws/*` tag whose workflow reads the key. Meanwhile the task makes `@project-init/Admin` a required
-reviewer, so a member must approve every deployment. Once the ruleset lands, drop `--reviewer-team admin` from the task
-in `.config/mise/conf.d/github.toml` and rerun it.
+Only `@project-init/Admin` may create `aws/*` tags, through a hub tag ruleset that Terraform manages in
+`infrastructure-platform`, so the environment requires no reviewer: an admin's tag publishes without a second click.
 
 ## Creating the App
 
@@ -60,3 +58,33 @@ account.
 
 If any step after GitHub creates the App fails, the task says so: delete the App under **Advanced** in its settings,
 then run the task again.
+
+## Publishing
+
+`.github/workflows/publish-module.yaml` runs on every `aws/*-v*` tag that `devex sre release` pushes, one run per tag.
+Its `check` job runs `mise run publish:check <tag>` outside the `publish` environment and fails unless the tag is
+annotated, its commit is on `main`, and that commit holds the module. Only then does the `publish` job, in the `publish`
+environment, mint an App token scoped to the one module repository and run `mise run publish:module <tag>`, which:
+
+1. Clones the module repository's `main`, or starts it when the repository is empty.
+2. Skips to step 5 when the repository's `vX.Y.Z` tag already sits on the snapshot commit for this hub commit, and fails
+   when the tag sits on any other commit.
+3. Replaces the repository's files with the module directory, the hub's `LICENSE`, and the README with a note that sends
+   contributors to the hub.
+4. Commits `release vX.Y.Z from infrastructure@<sha>` as the App's bot user and pushes the commit and the tag in one
+   `git push --atomic`. It never force-pushes; a non-fast-forward rejection fails the run and names the repository.
+5. Creates the `vX.Y.Z` GitHub Release from the hub tag's message, unless it exists.
+
+The job holds a concurrency group per module, so two releases of one module never push at once. Its last step dispatches
+`.github/workflows/verify-module.yaml`, which fails unless the Terraform Registry lists the version within 10 minutes
+and the OpenTofu Registry within 90. The publish run ends first, so `devex sre release` reports its result.
+
+To republish a tag, for example after GitHub cancels a pending run because a third queued for the same module, run
+**Publish module** from `main` with the tag. To check the registries again, run **Verify module** the same way.
+
+To see what a release would push, without a token or a push, run:
+
+```sh
+mise run publish:dry-run aws/s3        # the module at HEAD
+mise run publish:dry-run aws/s3 main   # or at any hub ref
+```
