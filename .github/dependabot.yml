@@ -16,3 +16,13 @@ updates:
     directory: "/"
     schedule:
       interval: monthly
+
+  # The Go tools under cmd/ and internal/.
+  - package-ecosystem: gomod
+    directory: "/"
+    schedule:
+      interval: monthly
+    groups:
+      go:
+        patterns:
+          - "*"

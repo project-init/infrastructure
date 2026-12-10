@@ -3,6 +3,8 @@ opentofu = "1.13.10"
 awscli = "2.42.5"
 terraform-docs = "0.25.1"
 jq = "1.8.1"
+gh = "2.103.3"
+go = "1.27.5"
 
 # SRE and Docs
 "github:project-init/devex" = "v0.26.0"

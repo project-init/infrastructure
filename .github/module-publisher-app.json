@@ -1,0 +1,13 @@
+{
+  "description": "Publishes module releases from project-init/infrastructure to their terraform-aws-<name> repositories.",
+  "public": false,
+  "default_permissions": {
+    "contents": "write",
+    "metadata": "read",
+    "workflows": "write"
+  },
+  "default_events": [],
+  "hook_attributes": {
+    "active": false
+  }
+}
