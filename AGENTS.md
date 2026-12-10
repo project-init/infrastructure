@@ -42,8 +42,8 @@ The hub is mid-migration, so check that a piece exists before relying on it.
 
 - Write a conventional-commit PR title. Squash commit titles set the version bump and release notes: `feat` suggests a
   minor bump, anything else a patch. With `allowMajorVersionBump: false`, a breaking change also suggests a minor bump.
-- Only a commit that touches a module's directory releases that module, and a root-only change, such as an OpenTofu bump, releases
-  nothing.
+- Only a commit that touches a module's directory releases that module, and a root-only change, such as an OpenTofu
+  bump, releases nothing.
 - Never create, move, or delete a release tag by hand, and never push to a `terraform-aws-<name>` repository the hub
   publishes; its contents come only from hub releases. Fix a bad release with a new patch release.
 
