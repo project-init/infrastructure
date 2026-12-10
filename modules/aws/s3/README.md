@@ -59,9 +59,6 @@ module "event_analytics_bucket" {
 }
 ```
 
-Data Platform should retain its existing prefix locals when migrating. Its staging values are 14 days for raw
-expiration, 30 days for failed expiration, and 7 days each for noncurrent expiration and multipart cleanup.
-
 ## Lifecycle rule fields
 
 Each lifecycle rule requires:
@@ -121,8 +118,9 @@ No resources.
 <!-- END_TF_DOCS -->
 
 The caller supplies the AWS provider configuration. Cloud Posse also requires the Time provider. The module commits no
-lock file; consuming roots use their own. [`modules/README.md`](../../README.md) lists the provider constraints and
-module versions.
+lock file; consuming roots use their own. The hub's
+[`modules/README.md`](https://github.com/project-init/infrastructure/blob/main/modules/README.md) lists the provider
+constraints and module versions.
 
 ## Validation and tests
 
@@ -145,80 +143,3 @@ invalid inputs, and output forwarding.
 Use `test -verbose` to inspect planned resource settings and tag merging. The IAM policy document data source is mocked,
 so these tests do not verify the generated HTTPS policy JSON. They also do not verify live state or prove that an
 existing bucket migration is free of changes.
-
-## Migrating Data Platform
-
-The wrapper's internal Cloud Posse module is named `bucket`. Keep this name stable because it forms part of every
-managed resource address.
-
-Data Platform currently calls Cloud Posse directly through `module.event_analytics_bucket`. Introducing this wrapper
-adds `module.bucket` to the resource addresses even when the outer module name remains unchanged.
-
-The following mapping is derived from configuration, not verified live state. Before migrating, compare it with the
-staging state resource inventory.
-
-Add these moved blocks in Data Platform's `terraform/modules/main` module, alongside the `event_analytics_bucket` module
-call:
-
-```hcl
-moved {
-  from = module.event_analytics_bucket.aws_s3_bucket.default[0]
-  to   = module.event_analytics_bucket.module.bucket.aws_s3_bucket.default[0]
-}
-
-moved {
-  from = module.event_analytics_bucket.aws_s3_bucket_versioning.default[0]
-  to   = module.event_analytics_bucket.module.bucket.aws_s3_bucket_versioning.default[0]
-}
-
-moved {
-  from = module.event_analytics_bucket.aws_s3_bucket_server_side_encryption_configuration.default[0]
-  to   = module.event_analytics_bucket.module.bucket.aws_s3_bucket_server_side_encryption_configuration.default[0]
-}
-
-moved {
-  from = module.event_analytics_bucket.aws_s3_bucket_policy.default[0]
-  to   = module.event_analytics_bucket.module.bucket.aws_s3_bucket_policy.default[0]
-}
-
-moved {
-  from = module.event_analytics_bucket.aws_s3_bucket_public_access_block.default[0]
-  to   = module.event_analytics_bucket.module.bucket.aws_s3_bucket_public_access_block.default[0]
-}
-
-moved {
-  from = module.event_analytics_bucket.aws_s3_bucket_ownership_controls.default[0]
-  to   = module.event_analytics_bucket.module.bucket.aws_s3_bucket_ownership_controls.default[0]
-}
-
-moved {
-  from = module.event_analytics_bucket.aws_s3_bucket_lifecycle_configuration.default[0]
-  to   = module.event_analytics_bucket.module.bucket.aws_s3_bucket_lifecycle_configuration.default[0]
-}
-
-moved {
-  from = module.event_analytics_bucket.time_sleep.wait_for_aws_s3_bucket_settings[0]
-  to   = module.event_analytics_bucket.module.bucket.time_sleep.wait_for_aws_s3_bucket_settings[0]
-}
-```
-
-These addresses are relative to Data Platform's `main` module. Its enclosing module path is retained automatically. Keep
-the moved blocks so environments that migrate later can follow the same address changes.
-
-In the separate consuming PR:
-
-1. Use the actual S3 release tag to resolve and verify its full commit SHA. Pin the Git subdirectory source to that SHA
-   and remove the registry-only `version` argument from the old module call.
-2. Preserve the existing bucket name expression, label context, tags, prefix locals, and retention values. Rename the
-   caller argument `bucket_name` to `name` and translate lifecycle inputs to this wrapper's interface. Remove settings
-   now fixed inside the wrapper.
-3. Add the moved blocks after checking the staging resource inventory. Leave workload IAM, Firehose, Glue, and
-   EventBridge configuration in place.
-4. Initialize using the consuming root's provider lockfile. Confirm its AWS provider satisfies the constraint in
-   `modules/README.md`; review any required provider upgrade separately from the extraction.
-5. Review the staging plan. All eight existing resources should map to their new addresses without recreation or
-   unintended configuration changes. Confirm bucket outputs, tags, encryption, HTTPS policy, public-access controls,
-   ownership, versioning, and lifecycle settings are preserved.
-
-The mock module tests do not establish migration safety. The consuming staging plan is the required verification before
-applying the migration.
