@@ -8,3 +8,11 @@ set -eu
 tofu -chdir="${usage_module?}" init -backend=false -input=false
 tofu -chdir="${usage_module?}" test
 '''
+
+[tasks."test:go"]
+description = "Vet and test the Go tools"
+run = '''
+set -eu
+go vet ./...
+go test ./...
+'''

@@ -1,0 +1,19 @@
+##@ GitHub
+#
+# Set up the module publisher: the project-init-module-publisher GitHub App and the hub's publish environment that holds
+# its key. They wrap cmd/publisherctl, which calls GitHub as you; see docs/module-publisher-app.md.
+
+[tasks."github:publish-environment"]
+description = "Create or reset the publish environment so only main and aws/* tags can deploy to it"
+# The admin team approves every deployment until the aws/* tag ruleset (WI-002) limits who can push release tags; then
+# drop --reviewer-team and rerun this.
+run = "go run ./cmd/publisherctl environment --reviewer-team admin"
+
+[tasks."github:create-publisher"]
+description = "Register the module publisher GitHub App and store its ID and key in the publish environment"
+depends = ["github:publish-environment"]
+run = "go run ./cmd/publisherctl create"
+
+[tasks."github:check-publisher"]
+description = "Check the module publisher App and publish environment, and print the App's installation ID"
+run = "go run ./cmd/publisherctl check"

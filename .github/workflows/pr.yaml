@@ -28,7 +28,7 @@ jobs:
       - uses: jdx/mise-action@v4
         with:
           install: true
-          install_args: opentofu terraform-docs
+          install_args: opentofu terraform-docs go
           experimental: true
           cache: true
 
@@ -104,21 +104,39 @@ jobs:
           MODULE: ${{ matrix.module }}
         run: mise run ci:validate-module "$MODULE"
 
+  # Vets and tests the Go tools under cmd/ and internal/.
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: jdx/mise-action@v4
+        with:
+          install: true
+          install_args: go
+          experimental: true
+          cache: true
+
+      - name: Vet and test
+        run: mise run test:go
+
   # The one check the main ruleset requires. It fails unless every job it needs passed or was skipped for lack of modules.
   ci-result:
     name: CI result
     if: always()
-    needs: [lint-and-format, changes, validate]
+    needs: [lint-and-format, changes, validate, go]
     runs-on: ubuntu-latest
     env:
       LINT: ${{ needs.lint-and-format.result }}
       CHANGES: ${{ needs.changes.result }}
       VALIDATE: ${{ needs.validate.result }}
+      GO: ${{ needs.go.result }}
     steps:
       - name: Check results
         run: |
           test "$LINT" = success
           test "$CHANGES" = success
+          test "$GO" = success
           case "$VALIDATE" in
             success|skipped) ;;
             *) echo "validate: $VALIDATE" >&2; exit 1 ;;

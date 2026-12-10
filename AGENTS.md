@@ -58,6 +58,9 @@ The hub is mid-migration, so check that a piece exists before relying on it.
   test: if running it on a laptop would mean something, it is a check.
 - Leave the shell inline in a reusable workflow that other repositories call, such as `reusable-update-deps.yaml`. It
   runs in the caller's checkout, where this repository's scripts do not exist.
+- Write tooling that needs more than a few lines of shell, such as calling the GitHub API, in Go: a command under
+  `cmd/<name>/` and its logic and tests under `internal/<name>/`, as `cmd/publisherctl` does. `mise run test:go` vets
+  and tests it.
 - Run every script under `scripts/` through a mise task in `.config/mise/conf.d/`. Workflows and people call the task,
   never the script.
 - Start each script with `#!/usr/bin/env bash`, a usage comment, and `set -eu`.
