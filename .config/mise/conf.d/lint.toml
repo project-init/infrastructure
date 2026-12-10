@@ -16,3 +16,9 @@ run = "tofu fmt -recursive"
 [tasks."format:go"]
 description = "Format Go code"
 run = "gofmt -w cmd internal"
+
+[tasks.lint]
+depends = ["lint:*"]
+
+[tasks."lint:go"]
+run = "golangci-lint run --fix"
