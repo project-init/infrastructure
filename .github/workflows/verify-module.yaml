@@ -1,0 +1,39 @@
+name: Verify module
+
+# Fails unless the Terraform Registry lists a published module version within 10 minutes and the OpenTofu Registry
+# within 90. publish-module.yaml dispatches it after each publish; run it by hand from main to check a tag again.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Module tag to verify, such as aws/s3-v0.1.0"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: verify (${{ matrix.registry }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        registry: [terraform, opentofu]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: jdx/mise-action@v4
+        with:
+          install: true
+          install_args: go
+          experimental: true
+          cache: true
+
+      - name: Wait for the registry to list the version
+        env:
+          TAG: ${{ inputs.tag }}
+          REGISTRY: ${{ matrix.registry }}
+        run: mise run publish:verify "$TAG" "$REGISTRY"

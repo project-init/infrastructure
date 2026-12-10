@@ -1,0 +1,30 @@
+##@ Publish
+#
+# Publish hub module releases to their terraform-<provider>-<name> repositories. publish-module.yaml and
+# verify-module.yaml run these on every aws/*-v* tag; see docs/module-publisher-app.md.
+
+[tasks."publish:check"]
+description = "Check that a module tag can publish, and print its module, repository, and version as key=value lines"
+usage = 'arg "<tag>" help="Hub module tag, such as aws/s3-v0.1.0"'
+run = 'scripts/publish-module.sh check "$usage_tag"'
+
+[tasks."publish:module"]
+description = "Publish a module tag to its module repository; needs PUBLISH_TOKEN, an App token for that repository"
+usage = 'arg "<tag>" help="Hub module tag, such as aws/s3-v0.1.0"'
+run = 'scripts/publish-module.sh publish "$usage_tag"'
+
+[tasks."publish:dry-run"]
+description = "Print the diff a module's release would push to its module repository, without pushing"
+usage = '''
+arg "<module>" help="Module, such as aws/s3"
+arg "[ref]" help="Hub ref to snapshot" default="HEAD"
+'''
+run = 'scripts/publish-module.sh publish --dry-run "$usage_module" "$usage_ref"'
+
+[tasks."publish:verify"]
+description = "Wait until a registry lists a module tag's version, and fail at the registry's deadline"
+usage = '''
+arg "<tag>" help="Hub module tag, such as aws/s3-v0.1.0"
+arg "<registry>" help="terraform or opentofu"
+'''
+run = 'scripts/publish-module.sh verify "$usage_tag" "$usage_registry"'
