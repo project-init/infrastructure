@@ -23,15 +23,15 @@ empty rules list creates no lifecycle configuration.
 
 ## Usage
 
-Consume this module through a Git subdirectory source pinned to a verified release commit. Replace
-`VERIFIED_RELEASE_COMMIT_SHA` below with the full commit SHA resolved from the actual release tag before use.
+Consume this module from the Terraform or OpenTofu registry as `project-init/s3/aws`, pinned to an exact version.
 
 This example assumes the caller already defines its label module, environment, account identity, and retention
 configuration.
 
 ```hcl
 module "event_analytics_bucket" {
-  source = "git::https://github.com/project-init/infrastructure.git//modules/aws/s3?ref=VERIFIED_RELEASE_COMMIT_SHA"
+  source  = "project-init/s3/aws"
+  version = "0.1.0"
 
   name    = "${module.label_event_analytics_bucket.id}-${var.environment}-${data.aws_caller_identity.current.account_id}"
   context = module.label_event_analytics_bucket.context
