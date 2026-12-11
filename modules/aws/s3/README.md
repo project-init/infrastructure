@@ -1,6 +1,6 @@
 # AWS S3 module
 
-Small wrapper around `cloudposse/s3-bucket/aws` version `4.12.0`.
+Small wrapper around `cloudposse/s3-bucket/aws`.
 
 The caller supplies the complete bucket name, Cloud Posse label context, tags, and lifecycle rules. Naming conventions,
 workload IAM, Firehose, Glue, and EventBridge remain caller responsibilities.
@@ -23,15 +23,16 @@ empty rules list creates no lifecycle configuration.
 
 ## Usage
 
-Consume this module through a Git subdirectory source pinned to a verified release commit. Replace
-`VERIFIED_RELEASE_COMMIT_SHA` below with the full commit SHA resolved from the actual release tag before use.
+Consume this module from the Terraform or OpenTofu registry as `project-init/s3/aws`, pinned to an exact version.
 
 This example assumes the caller already defines its label module, environment, account identity, and retention
 configuration.
 
 ```hcl
 module "event_analytics_bucket" {
-  source = "git::https://github.com/project-init/infrastructure.git//modules/aws/s3?ref=VERIFIED_RELEASE_COMMIT_SHA"
+  source = "project-init/s3/aws"
+  # Project Init recommends pinning every module to a specific version
+  # version = "vX.X.X"
 
   name    = "${module.label_event_analytics_bucket.id}-${var.environment}-${data.aws_caller_identity.current.account_id}"
   context = module.label_event_analytics_bucket.context
@@ -59,9 +60,6 @@ module "event_analytics_bucket" {
 }
 ```
 
-Data Platform should retain its existing prefix locals when migrating. Its staging values are 14 days for raw
-expiration, 30 days for failed expiration, and 7 days each for noncurrent expiration and multipart cleanup.
-
 ## Lifecycle rule fields
 
 Each lifecycle rule requires:
@@ -85,23 +83,6 @@ days for `GLACIER_IR` and `GLACIER`, 180 for `DEEP_ARCHIVE`), so expiring earlie
 minimum.
 
 <!-- BEGIN_TF_DOCS -->
-
-## Requirements
-
-| Name                                                                     | Version            |
-| ------------------------------------------------------------------------ | ------------------ |
-| <a name="requirement_terraform"></a> [terraform](#requirement_terraform) | >= 1.3.0           |
-| <a name="requirement_aws"></a> [aws](#requirement_aws)                   | >= 6.22.0, < 7.0.0 |
-
-## Providers
-
-No providers.
-
-## Modules
-
-| Name                                                  | Source                   | Version |
-| ----------------------------------------------------- | ------------------------ | ------- |
-| <a name="module_bucket"></a> [bucket](#module_bucket) | cloudposse/s3-bucket/aws | 4.12.0  |
 
 ## Resources
 
@@ -137,12 +118,14 @@ No resources.
 
 <!-- END_TF_DOCS -->
 
-The caller supplies the AWS provider configuration. Cloud Posse also requires the Time provider. The tracked lockfile
-records resolved provider versions for this module's development and tests; consuming roots use their own lockfiles.
+The caller supplies the AWS provider configuration. Cloud Posse also requires the Time provider. The module commits no
+lock file; consuming roots use their own. The hub's
+[`modules/README.md`](https://github.com/project-init/infrastructure/blob/main/modules/README.md) lists the provider
+constraints and module versions.
 
 ## Validation and tests
 
-Run from the repository root using the mise-pinned OpenTofu 1.11.4:
+Run from the repository root using the mise-pinned OpenTofu:
 
 ```sh
 mise run test:module modules/aws/s3
@@ -161,80 +144,3 @@ invalid inputs, and output forwarding.
 Use `test -verbose` to inspect planned resource settings and tag merging. The IAM policy document data source is mocked,
 so these tests do not verify the generated HTTPS policy JSON. They also do not verify live state or prove that an
 existing bucket migration is free of changes.
-
-## Migrating Data Platform
-
-The wrapper's internal Cloud Posse module is named `bucket`. Keep this name stable because it forms part of every
-managed resource address.
-
-Data Platform currently calls Cloud Posse 4.12.0 directly through `module.event_analytics_bucket`. Introducing this
-wrapper adds `module.bucket` to the resource addresses even when the outer module name remains unchanged.
-
-The following mapping is derived from configuration, not verified live state. Before migrating, compare it with the
-staging state resource inventory.
-
-Add these moved blocks in Data Platform's `terraform/modules/main` module, alongside the `event_analytics_bucket` module
-call:
-
-```hcl
-moved {
-  from = module.event_analytics_bucket.aws_s3_bucket.default[0]
-  to   = module.event_analytics_bucket.module.bucket.aws_s3_bucket.default[0]
-}
-
-moved {
-  from = module.event_analytics_bucket.aws_s3_bucket_versioning.default[0]
-  to   = module.event_analytics_bucket.module.bucket.aws_s3_bucket_versioning.default[0]
-}
-
-moved {
-  from = module.event_analytics_bucket.aws_s3_bucket_server_side_encryption_configuration.default[0]
-  to   = module.event_analytics_bucket.module.bucket.aws_s3_bucket_server_side_encryption_configuration.default[0]
-}
-
-moved {
-  from = module.event_analytics_bucket.aws_s3_bucket_policy.default[0]
-  to   = module.event_analytics_bucket.module.bucket.aws_s3_bucket_policy.default[0]
-}
-
-moved {
-  from = module.event_analytics_bucket.aws_s3_bucket_public_access_block.default[0]
-  to   = module.event_analytics_bucket.module.bucket.aws_s3_bucket_public_access_block.default[0]
-}
-
-moved {
-  from = module.event_analytics_bucket.aws_s3_bucket_ownership_controls.default[0]
-  to   = module.event_analytics_bucket.module.bucket.aws_s3_bucket_ownership_controls.default[0]
-}
-
-moved {
-  from = module.event_analytics_bucket.aws_s3_bucket_lifecycle_configuration.default[0]
-  to   = module.event_analytics_bucket.module.bucket.aws_s3_bucket_lifecycle_configuration.default[0]
-}
-
-moved {
-  from = module.event_analytics_bucket.time_sleep.wait_for_aws_s3_bucket_settings[0]
-  to   = module.event_analytics_bucket.module.bucket.time_sleep.wait_for_aws_s3_bucket_settings[0]
-}
-```
-
-These addresses are relative to Data Platform's `main` module. Its enclosing module path is retained automatically. Keep
-the moved blocks so environments that migrate later can follow the same address changes.
-
-In the separate consuming PR:
-
-1. Use the actual S3 release tag to resolve and verify its full commit SHA. Pin the Git subdirectory source to that SHA
-   and remove the registry-only `version` argument from the old module call.
-2. Preserve the existing bucket name expression, label context, tags, prefix locals, and retention values. Rename the
-   caller argument `bucket_name` to `name` and translate lifecycle inputs to this wrapper's interface. Remove settings
-   now fixed inside the wrapper.
-3. Add the moved blocks after checking the staging resource inventory. Leave workload IAM, Firehose, Glue, and
-   EventBridge configuration in place.
-4. Initialize using the consuming root's provider lockfile. Confirm its AWS provider satisfies `>= 6.22.0, < 7.0.0`;
-   review any required provider upgrade separately from the extraction.
-5. Review the staging plan. All eight existing resources should map to their new addresses without recreation or
-   unintended configuration changes. Confirm bucket outputs, tags, encryption, HTTPS policy, public-access controls,
-   ownership, versioning, and lifecycle settings are preserved.
-
-The mock module tests do not establish migration safety. The consuming staging plan is the required verification before
-applying the migration.

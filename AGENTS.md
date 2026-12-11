@@ -9,14 +9,17 @@ registries serve. The [module hub discovery](docs/investigations/2026-11-21-terr
 
 The hub is mid-migration, so check that a piece exists before relying on it.
 
-- **Today:** the hub holds `s3` and `sqs`, and nothing publishes them yet. Consumers pin them through `git::` sources
-  and the repo-wide `v0.0.x` tags, which `devex sre release` cuts.
-- **Releases:** `devex sre release --module=aws/<name>` will tag `aws/<name>-vX.Y.Z` per module. Until that devex
-  release lands and the hub pins it, repo-wide releases stay.
-- **Publishing:** each module tag will run a workflow that pushes a snapshot of the module to `terraform-aws-<name>`
-  through a GitHub App. A second workflow then checks that both registries list the version.
-- **Imports:** the remaining public modules move here one PR at a time. Until a module is imported, change it in its own
-  `terraform-aws-<name>` repository, not here.
+- **Today:** the hub holds `s3` and `sqs`. Consumers that pin them through `git::` sources use the repo-wide `v0.0.x`
+  tags, which stay but are no longer cut.
+- **Releases:** `mise run release --module=aws/<name>` tags `aws/<name>-vX.Y.Z` per module, starting from the module's
+  baseline in `.sre/release.yaml` until it has a tag. Repo-wide releases are off (`repoWide: false`), so
+  `devex sre release` needs `--module` or `--changed`.
+- **Publishing:** each module tag runs `publish-module.yaml`, which pushes a snapshot of the module to
+  `terraform-aws-<name>` through a GitHub App. `verify-module.yaml` then checks that both registries list the version.
+  [docs/module-publisher-app.md](docs/module-publisher-app.md) describes both and how to republish.
+- **Imports:** the remaining public modules move here one PR at a time, each with `mise run import:module <name>`, which
+  copies the module from `terraform-aws-<name>`'s `main`, records its baseline, and prints unreleased changes for the PR
+  title. Until a module is imported, change it in its own `terraform-aws-<name>` repository, not here.
 
 ## Modules
 
@@ -30,6 +33,20 @@ The hub is mid-migration, so check that a piece exists before relying on it.
 - Reference nothing outside the module's own directory: no `../` module sources, and no `file()` or template paths
   beyond it. Each module publishes alone. Source another hub module by its registry address and a pinned version, as
   `terraform-aws-vpn` uses `project-init/secret/aws`.
+- In `examples/` and README usage, source the module by its registry address with the version line commented out, as
+  Cloud Posse does, so no example names a version that goes stale:
+
+  ```hcl
+  module "subdomain" {
+    source = "project-init/subdomain/aws"
+    # Project Init recommends pinning every module to a specific version
+    # version = "vX.X.X"
+    ...
+  }
+  ```
+
+  A module that uses another hub module still pins that module's version in its own `.tf` files.
+
 - Keep account IDs and anything tied to Project Init's account model out. These modules are public; modules that need
   the account model stay private in `infrastructure-platform`.
 - Consumers pin exact versions. Mark a change to a variable, an output, or a resource address as breaking, and give
@@ -39,9 +56,8 @@ The hub is mid-migration, so check that a piece exists before relying on it.
 
 - Write a conventional-commit PR title. Squash commit titles set the version bump and release notes: `feat` suggests a
   minor bump, anything else a patch. With `allowMajorVersionBump: false`, a breaking change also suggests a minor bump.
-- Today every merged commit ships in the next repo-wide `v0.0.x` release. Once per-module releases land, only a commit
-  that touches a module's directory releases that module, and a root-only change, such as an OpenTofu bump, releases
-  nothing.
+- Only a commit that touches a module's directory releases that module, and a root-only change, such as an OpenTofu
+  bump, releases nothing.
 - Never create, move, or delete a release tag by hand, and never push to a `terraform-aws-<name>` repository the hub
   publishes; its contents come only from hub releases. Fix a bad release with a new patch release.
 
@@ -58,6 +74,9 @@ The hub is mid-migration, so check that a piece exists before relying on it.
   test: if running it on a laptop would mean something, it is a check.
 - Leave the shell inline in a reusable workflow that other repositories call, such as `reusable-update-deps.yaml`. It
   runs in the caller's checkout, where this repository's scripts do not exist.
+- Write tooling that needs more than a few lines of shell, such as calling the GitHub API, in Go: a command under
+  `cmd/<name>/` and its logic and tests under `internal/<name>/`, as `cmd/publisherctl` does. `mise run test:go` vets
+  and tests it.
 - Run every script under `scripts/` through a mise task in `.config/mise/conf.d/`. Workflows and people call the task,
   never the script.
 - Start each script with `#!/usr/bin/env bash`, a usage comment, and `set -eu`.

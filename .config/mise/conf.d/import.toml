@@ -1,0 +1,6 @@
+##@ Import
+
+[tasks."import:module"]
+description = "Import terraform-aws-<name> into modules/aws/<name>/ and record its baseline in .sre/release.yaml"
+usage = 'arg "<name>" help="Module name, such as subdomain"'
+run = 'scripts/import-module.sh "$usage_name"'

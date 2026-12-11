@@ -9,8 +9,9 @@ variable "alarm_topic_arn" {
 }
 
 module "database_events_queue" {
-  source  = "project-init/sqs/aws"
-  version = "0.1.0"
+  source = "project-init/sqs/aws"
+  # Project Init recommends pinning every module to a specific version
+  # version = "vX.X.X"
 
   name                       = "database-events"
   visibility_timeout_seconds = 120
