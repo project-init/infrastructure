@@ -3,8 +3,7 @@
   "public": false,
   "default_permissions": {
     "contents": "write",
-    "metadata": "read",
-    "workflows": "write"
+    "metadata": "read"
   },
   "default_events": [],
   "hook_attributes": {

@@ -18,13 +18,13 @@ import (
 	"golang.org/x/crypto/nacl/box"
 )
 
-// The App must request contents and workflows write, and nothing beyond the metadata read GitHub always grants.
+// The App must request contents write, and nothing beyond the metadata read GitHub always grants.
 func TestManifestFileRequestsOnlyPublishPermissions(t *testing.T) {
 	m, err := LoadManifest("../../" + ManifestPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "contents:write,metadata:read,workflows:write"
+	want := "contents:write,metadata:read"
 	if got := formatPermissions(m.DefaultPermissions); got != want {
 		t.Errorf("permissions = %s, want %s", got, want)
 	}
