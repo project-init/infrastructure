@@ -7,6 +7,8 @@ release:
   modules:
     aws/account-bootstrap:
       baseline: 0.1.0
+    aws/account-context:
+      baseline: 0.1.4
     aws/api-service:
       baseline: 0.3.0
     aws/cognito:
@@ -25,6 +27,8 @@ release:
       baseline: 0.1.9
     aws/s3:
       baseline: 0.0.0
+    aws/secret:
+      baseline: 0.3.0
     aws/simple-network:
       baseline: 0.2.0
     aws/sqs:
@@ -33,5 +37,9 @@ release:
       baseline: 0.1.0
     aws/traffic-management:
       baseline: 0.1.6
+    aws/version-manager:
+      baseline: 0.1.1
+    aws/vpn:
+      baseline: 0.1.2
     aws/worker-service:
       baseline: 0.6.0
