@@ -5,9 +5,17 @@ release:
   # Per-module settings for modules/<provider>/<name>/, released as <provider>/<name>-vX.Y.Z. A module with no
   # <provider>/<name>-v* tag yet releases from its baseline.
   modules:
+    aws/account-bootstrap:
+      baseline: 0.1.0
+    aws/cognito:
+      baseline: 0.1.14
     aws/rds:
       baseline: 0.5.0
+    aws/rds-migration-task:
+      baseline: 0.1.9
     aws/s3:
       baseline: 0.0.0
     aws/sqs:
       baseline: 0.0.0
+    aws/subdomain:
+      baseline: 0.1.0
