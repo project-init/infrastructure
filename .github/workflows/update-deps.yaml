@@ -4,8 +4,14 @@ on:
     - cron: "0 8 * * 1" # Runs automatically every Monday at 8am
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   update:
+    # The reusable workflow pushes its branch and opens the pull request with reviewers.
+    permissions:
+      contents: write
+      pull-requests: write
     uses: ./.github/workflows/reusable-update-deps.yaml
     with:
       reviewers: "project-init/admin"
