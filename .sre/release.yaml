@@ -7,15 +7,23 @@ release:
   modules:
     aws/account-bootstrap:
       baseline: 0.1.0
+    aws/api-service:
+      baseline: 0.3.0
     aws/cognito:
       baseline: 0.1.14
+    aws/cron:
+      baseline: 0.4.0
     aws/rds:
       baseline: 0.5.0
     aws/rds-migration-task:
       baseline: 0.1.9
     aws/s3:
       baseline: 0.0.0
+    aws/simple-network:
+      baseline: 0.2.0
     aws/sqs:
       baseline: 0.0.0
     aws/subdomain:
       baseline: 0.1.0
+    aws/traffic-management:
+      baseline: 0.1.6
