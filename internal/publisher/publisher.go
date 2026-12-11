@@ -22,6 +22,9 @@ const (
 	AppName = "project-init-module-publisher"
 	// AppIDVariable is the environment variable that holds the App's ID.
 	AppIDVariable = "APP_ID"
+	// ClientIDVariable is the environment variable that holds the App's client ID, which the publish workflow passes
+	// to actions/create-github-app-token. A client ID is not secret.
+	ClientIDVariable = "CLIENT_ID"
 	// PrivateKeySecret is the environment secret that holds the App's private key.
 	PrivateKeySecret = "APP_PRIVATE_KEY"
 )

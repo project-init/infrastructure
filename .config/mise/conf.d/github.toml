@@ -15,3 +15,7 @@ run = "go run ./cmd/publisherctl create"
 [tasks."github:check-publisher"]
 description = "Check the module publisher App and publish environment, and print the App's installation ID"
 run = "go run ./cmd/publisherctl check"
+
+[tasks."github:store-client-id"]
+description = "Store the module publisher App's client ID as the publish environment's CLIENT_ID variable"
+run = "go run ./cmd/publisherctl store-client-id"

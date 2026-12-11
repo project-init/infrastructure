@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"fmt"
+	"io"
 	"strconv"
 
 	"github.com/google/go-github/v93/github"
@@ -29,9 +30,9 @@ func hasPrivateKey(ctx context.Context, gh *github.Client) (bool, error) {
 	}
 }
 
-// storeApp stores the App's ID as the publish environment's AppIDVariable, and its private key as its
-// PrivateKeySecret.
-func storeApp(ctx context.Context, gh *github.Client, id int64, privateKey string) error {
+// storeApp stores the App's ID and client ID as the publish environment's AppIDVariable and ClientIDVariable, and
+// its private key as its PrivateKeySecret.
+func storeApp(ctx context.Context, gh *github.Client, id int64, clientID, privateKey string) error {
 	pub, _, err := gh.Actions.GetEnvPublicKey(ctx, Org, Repo, Environment)
 	if err != nil {
 		return fmt.Errorf("reading the %s environment's public key: %w", Environment, err)
@@ -44,17 +45,41 @@ func storeApp(ctx context.Context, gh *github.Client, id int64, privateKey strin
 	if _, err := gh.Actions.CreateOrUpdateEnvSecret(ctx, Org, Repo, Environment, PrivateKeySecret, req); err != nil {
 		return fmt.Errorf("storing the secret %s: %w", PrivateKeySecret, err)
 	}
+	if err := setEnvVariable(ctx, gh, AppIDVariable, strconv.FormatInt(id, 10)); err != nil {
+		return err
+	}
+	return setEnvVariable(ctx, gh, ClientIDVariable, clientID)
+}
 
-	value := strconv.FormatInt(id, 10)
-	_, err = gh.Actions.CreateEnvVariable(ctx, Org, Repo, Environment,
-		github.ActionsCreateVariableRequest{Name: AppIDVariable, Value: value})
+// StoreClientID stores the existing App's client ID, which GitHub serves publicly, as the publish environment's
+// ClientIDVariable. It backfills an App created before Create stored the client ID, and is safe to rerun.
+func StoreClientID(ctx context.Context, gh *github.Client, out io.Writer) error {
+	app, _, err := gh.Apps.Get(ctx, AppName)
 	if err != nil {
-		// The variable may survive from an App deleted earlier; replace it.
-		_, err = gh.Actions.UpdateEnvVariable(ctx, Org, Repo, Environment, AppIDVariable,
+		return fmt.Errorf("reading the App %s: %w", AppName, err)
+	}
+	if app.GetClientID() == "" {
+		return fmt.Errorf("GitHub returned no client ID for the App %s", AppName)
+	}
+	if err := setEnvVariable(ctx, gh, ClientIDVariable, app.GetClientID()); err != nil {
+		return err
+	}
+	_, _ = fmt.Fprintf(out, "Stored %s's client ID %s as the %s environment's %s.\n", AppName, app.GetClientID(), Environment,
+		ClientIDVariable)
+	return nil
+}
+
+// setEnvVariable creates the publish environment's variable name, or updates it when it exists, for example from an
+// App deleted earlier.
+func setEnvVariable(ctx context.Context, gh *github.Client, name, value string) error {
+	_, err := gh.Actions.CreateEnvVariable(ctx, Org, Repo, Environment,
+		github.ActionsCreateVariableRequest{Name: name, Value: value})
+	if err != nil {
+		_, err = gh.Actions.UpdateEnvVariable(ctx, Org, Repo, Environment, name,
 			github.ActionsUpdateVariableRequest{Value: &value})
 	}
 	if err != nil {
-		return fmt.Errorf("storing the variable %s: %w", AppIDVariable, err)
+		return fmt.Errorf("storing the variable %s: %w", name, err)
 	}
 	return nil
 }

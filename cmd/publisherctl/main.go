@@ -4,6 +4,7 @@
 //	publisherctl environment [--reviewer-team <slug>]
 //	publisherctl create [--manifest .github/module-publisher-app.json]
 //	publisherctl check [--manifest .github/module-publisher-app.json]
+//	publisherctl store-client-id
 //
 // It calls GitHub as you, with GITHUB_TOKEN, or else the token `gh auth token` prints. It exits non-zero on a usage
 // error, when any step fails, and when check finds a mismatch.
@@ -28,7 +29,8 @@ import (
 const usage = `usage:
   publisherctl environment [--reviewer-team <slug>]
   publisherctl create [--manifest <path>]
-  publisherctl check [--manifest <path>]`
+  publisherctl check [--manifest <path>]
+  publisherctl store-client-id`
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -61,6 +63,12 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 			return err
 		}
 		return publisher.ConfigureEnvironment(ctx, gh, *reviewerTeam, out)
+	case "store-client-id":
+		gh, err := client()
+		if err != nil {
+			return err
+		}
+		return publisher.StoreClientID(ctx, gh, out)
 	case "create", "check":
 		manifest, err := publisher.LoadManifest(*manifestPath)
 		if err != nil {

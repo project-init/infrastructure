@@ -22,7 +22,7 @@ import (
 // hour.
 const codeTimeout = time.Hour
 
-// Create registers the App in Org from manifest through GitHub's manifest flow, stores its ID and private key in the
+// Create registers the App in Org from manifest through GitHub's manifest flow, stores its ID, client ID, and private key in the
 // publish environment, and prints the link that installs it. Before it starts the flow, it refuses when a GitHub user or
 // organization holds AppName as a login, and when the environment is missing or already holds a key. The private key
 // stays in memory: Create sends it, sealed, only to GitHub, and never writes it to disk or out.
@@ -80,7 +80,7 @@ func Create(ctx context.Context, gh *github.Client, manifest Manifest, out io.Wr
 	if err != nil {
 		return fmt.Errorf("GitHub created the App, but exchanging its code for the App's key failed: %s: %w", deleteAndRetry, err)
 	}
-	if err := storeApp(ctx, gh, app.GetID(), app.GetPEM()); err != nil {
+	if err := storeApp(ctx, gh, app.GetID(), app.GetClientID(), app.GetPEM()); err != nil {
 		return fmt.Errorf("GitHub created App %d, but storing it failed, and the key is gone: %s: %w",
 			app.GetID(), deleteAndRetry, err)
 	}
@@ -88,7 +88,7 @@ func Create(ctx context.Context, gh *github.Client, manifest Manifest, out io.Wr
 	if app.GetSlug() != AppName {
 		_, _ = fmt.Fprintf(out, "Warning: GitHub gave the App the slug %q, not %q.\n", app.GetSlug(), AppName)
 	}
-	_, _ = fmt.Fprintf(out, "Created the GitHub App %s (ID %d) and stored its ID and key in the %s environment of %s/%s.\n",
+	_, _ = fmt.Fprintf(out, "Created the GitHub App %s (ID %d) and stored its ID, client ID, and key in the %s environment of %s/%s.\n",
 		app.GetSlug(), app.GetID(), Environment, Org, Repo)
 	_, _ = fmt.Fprintf(out, "Install it, choosing 'Only select repositories': https://github.com/apps/%s/installations/new\n",
 		app.GetSlug())
