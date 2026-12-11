@@ -15,7 +15,7 @@ import (
 )
 
 // Check compares the App and the publish environment with what the hub expects: the App's permissions and events
-// match manifest exactly, the environment deploys only from Policies and holds the App's ID and key, no repository
+// match manifest exactly, the environment deploys only from Policies and holds the App's ID, client ID, and key, no repository
 // secret shadows the key, and the App is installed on Org for selected repositories. It prints a line per check, then
 // the App and installation IDs and the installation's repositories, and the environment's required reviewers. It
 // fails when any check fails.
@@ -49,11 +49,16 @@ func Check(ctx context.Context, gh *github.Client, manifest Manifest, out io.Wri
 	c.equal("Environment deployment policies", "0 missing, 0 extra",
 		fmt.Sprintf("%d missing, %d extra", len(add), len(remove)))
 
-	variable, _, err := gh.Actions.GetEnvVariable(ctx, Org, Repo, Environment, AppIDVariable)
-	if err != nil && !isNotFound(err) {
-		return fmt.Errorf("reading the variable %s: %w", AppIDVariable, err)
+	for _, v := range []struct{ name, want string }{
+		{AppIDVariable, strconv.FormatInt(app.GetID(), 10)},
+		{ClientIDVariable, app.GetClientID()},
+	} {
+		variable, _, err := gh.Actions.GetEnvVariable(ctx, Org, Repo, Environment, v.name)
+		if err != nil && !isNotFound(err) {
+			return fmt.Errorf("reading the variable %s: %w", v.name, err)
+		}
+		c.equal("Environment variable "+v.name, v.want, variable.GetValue())
 	}
-	c.equal("Environment variable "+AppIDVariable, strconv.FormatInt(app.GetID(), 10), variable.GetValue())
 	hasKey, err := hasPrivateKey(ctx, gh)
 	if err != nil {
 		return err
@@ -77,6 +82,7 @@ func Check(ctx context.Context, gh *github.Client, manifest Manifest, out io.Wri
 
 	_, _ = fmt.Fprintln(out)
 	_, _ = fmt.Fprintf(out, "App ID:          %d\n", app.GetID())
+	_, _ = fmt.Fprintf(out, "Client ID:       %s\n", app.GetClientID())
 	if installation != nil {
 		repos, err := installationRepos(ctx, gh, installation.GetID())
 		if err != nil {
