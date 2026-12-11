@@ -20,10 +20,11 @@ the App is installed on.
 [`.github/module-publisher-app.json`](../.github/module-publisher-app.json) is the App's manifest. It requests:
 
 - `contents: write`, to push each snapshot commit and tag, and create the GitHub Release.
-- `workflows: write`, because GitHub rejects an App push that removes a workflow file without it. Only an existing
-  repository's first snapshot removes workflow files, so an org owner drops this permission after the last module
-  import, then updates the manifest.
 - `metadata: read`, which GitHub grants every App.
+
+It requests no `workflows` permission, so GitHub rejects any App push that adds, changes, or removes a file under
+`.github/workflows/`, and a module can never publish a workflow. The App held `workflows: write` until 2026-12-11, while
+each existing repository's first snapshot removed its old workflow files; every module has been imported since.
 
 The App subscribes to no events, has no active webhook, and can be installed only on `project-init`.
 

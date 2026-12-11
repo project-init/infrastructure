@@ -30,8 +30,9 @@ configuration.
 
 ```hcl
 module "event_analytics_bucket" {
-  source  = "project-init/s3/aws"
-  version = "0.1.0"
+  source = "project-init/s3/aws"
+  # Project Init recommends pinning every module to a specific version
+  # version = "vX.X.X"
 
   name    = "${module.label_event_analytics_bucket.id}-${var.environment}-${data.aws_caller_identity.current.account_id}"
   context = module.label_event_analytics_bucket.context
