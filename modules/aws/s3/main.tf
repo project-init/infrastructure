@@ -1,6 +1,6 @@
 module "bucket" {
   source  = "cloudposse/s3-bucket/aws"
-  version = "4.12.0"
+  version = "4.15.0"
 
   bucket_name = var.name
   context     = var.context

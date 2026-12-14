@@ -133,7 +133,7 @@ module "label" {
 
 module "ecs_cluster" {
   source  = "cloudposse/ecs-cluster/aws"
-  version = "2.0.0"
+  version = "2.0.1"
 
   container_insights_mode    = var.container_insights_mode
   capacity_providers_fargate = false
