@@ -6,3 +6,8 @@ dependencies:
     policies:
       # A major can change state handling.
       opentofu: minor
+  terraform:
+    policies: {} # registry source → latest | minor | patch | pin
+    providers: false # also move required_providers versions
+    constraint: "keep" # ~> | keep; how an exact version is written
+    exclude: [] # globs skipped on top of .gitignore

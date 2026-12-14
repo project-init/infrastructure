@@ -9,7 +9,7 @@ module "label" {
 
 module "vpc" {
   source  = "cloudposse/vpc/aws"
-  version = "3.0.0"
+  version = "3.0.1"
 
   ipv4_primary_cidr_block          = var.cidr_block
   assign_generated_ipv6_cidr_block = true
