@@ -13,8 +13,8 @@ module "sal" {
   private_subnet_ids = ["subnet-0123456789abcdef0", "subnet-0fedcba9876543210"]
 
   images = {
-    worker  = "public.ecr.aws/<alias>/software-assembly-line-worker:vX.X.X"
-    cronjob = "public.ecr.aws/<alias>/software-assembly-line-cronjob:vX.X.X"
+    worker  = "public.ecr.aws/project-init/software-assembly-line-worker:vX.X.X"
+    cronjob = "public.ecr.aws/project-init/software-assembly-line-cronjob:vX.X.X"
   }
 
   # Assess and implement with the heavier model; revise pull requests with the lighter one.

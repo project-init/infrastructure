@@ -32,8 +32,8 @@ module "sal" {
   private_subnet_ids     = ["subnet-...", "subnet-..."]
 
   images = {
-    worker  = "public.ecr.aws/<alias>/software-assembly-line-worker:vX.X.X"
-    cronjob = "public.ecr.aws/<alias>/software-assembly-line-cronjob:vX.X.X"
+    worker  = "public.ecr.aws/project-init/software-assembly-line-worker:vX.X.X"
+    cronjob = "public.ecr.aws/project-init/software-assembly-line-cronjob:vX.X.X"
   }
 
   projects = [{
