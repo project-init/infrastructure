@@ -1,10 +1,10 @@
 # For each project, one managed policy per task: the ticket worker, the agent worker, the scan-tickets cron, and the
 # scan-pull-requests cron. Each holds everything its task needs, so each task's role gets this one policy attached
 # (worker.tf, cron.tf) and nothing else. A project's policies reach only its own queues, and its own tickets, pull
-# request sync records, and run records in the context bucket. The API's policy is the one exception. Every task's
-# policy also denies ECS Exec into other tasks. A project with agent_policy_arns also gets an agent role, which holds the
-# client's policies and which the agent worker assumes to hand its agent AWS credentials, and which is denied everything
-# of SAL's (at the end).
+# request sync and merge records, and run records in the context bucket. The API's policy is the one exception. Every
+# task's policy also denies ECS Exec into other tasks. A project with agent_policy_arns also gets an agent role, which
+# holds the client's policies and which the agent worker assumes to hand its agent AWS credentials, and which is denied
+# everything of SAL's (at the end).
 
 # The secret module grants reading a secret only as a managed policy, so each document is read back and folded into the
 # policy of each task that gets the secret: ECS reads and decrypts a task's secrets with its role when the task starts
@@ -25,10 +25,11 @@ locals {
 
 locals {
   # The context bucket's top-level prefixes, each as the ARN its objects' ARNs start with: tickets under jira/
-  # (contextstore.TicketPrefix), and pull request sync records, run records, and action records under pulls/, runs/,
-  # and actions/, each by project key (models.PullRequestRecordsPrefix, RunRecordsPrefix, and ActionRecordsPrefix).
+  # (contextstore.TicketPrefix), and pull request sync records, merge records, run records, and action records under
+  # pulls/, merges/, runs/, and actions/, each by project key (models.PullRequestRecordsPrefix, MergeRecordsPrefix,
+  # RunRecordsPrefix, and ActionRecordsPrefix).
   bucket_prefix_arn = {
-    for prefix in ["jira", "pulls", "runs", "actions"] : prefix => "${module.context_bucket.bucket_arn}/${prefix}"
+    for prefix in ["jira", "pulls", "merges", "runs", "actions"] : prefix => "${module.context_bucket.bucket_arn}/${prefix}"
   }
 
   # Every object a ticket has sits under jira/<TICKET-KEY>/, and a ticket key is its project key, a hyphen, and a
@@ -40,6 +41,11 @@ locals {
   # A project's pull request sync records.
   project_pull_records_arn = {
     for key, project in local.projects : key => "${local.bucket_prefix_arn.pulls}/${key}/*"
+  }
+
+  # The records of a project's merged pull requests.
+  project_merge_records_arn = {
+    for key, project in local.projects : key => "${local.bucket_prefix_arn.merges}/${key}/*"
   }
 
   # The records of a project's agent runs.
@@ -232,10 +238,11 @@ resource "aws_iam_policy" "scan_tickets_cron" {
   policy      = data.aws_iam_policy_document.scan_tickets_cron[each.key].json
 }
 
-# The scan-pull-requests cron job reads and writes its project's pull request sync records, and deletes those of pull
-# requests that closed. ListBucket lets it list them, and lets a lookup of a missing record return 404 rather than 403.
-# As for the other tasks, it covers the whole bucket: an s3:prefix condition would leave out that lookup, since a
-# request for one object carries no s3:prefix.
+# The scan-pull-requests cron job reads and writes its project's pull request sync records, deletes those of pull
+# requests that closed, and writes a merge record for each that merged, which it never reads or deletes. ListBucket lets
+# it list the sync records, and lets a lookup of a missing record return 404 rather than 403. As for the other tasks, it
+# covers the whole bucket: an s3:prefix condition would leave out that lookup, since a request for one object carries no
+# s3:prefix.
 data "aws_iam_policy_document" "pull_records_read_write" {
   for_each = local.projects
 
@@ -253,6 +260,14 @@ data "aws_iam_policy_document" "pull_records_read_write" {
     # Every sync record the cron job keeps sits under pulls/<PROJECT>/; the slash ends the project key, so SAL's
     # pattern does not match a project keyed SALX.
     resources = [local.project_pull_records_arn[each.key]]
+  }
+
+  statement {
+    sid     = "WriteMergeRecords"
+    effect  = "Allow"
+    actions = ["s3:PutObject"]
+    # As for the sync records, the slash after the project key keeps SAL's pattern off a project keyed SALX.
+    resources = [local.project_merge_records_arn[each.key]]
   }
 }
 
@@ -283,11 +298,11 @@ resource "aws_iam_policy" "scan_pull_requests_cron" {
 # projects there are, well under IAM's limit for a managed policy, which aws_iam_policy.api checks.
 #
 # In the context bucket, it reads every ticket's assessment and assess-queued record, and every pull request sync
-# record, run record, and action record, and writes action records: the record of each action an operator asks for,
-# which it reads back to replay a request sent again and for a ticket's activity. It never deletes one: they expire by
-# lifecycle rule. It never reads a ticket's attachments or agent sessions, which can hold what an agent printed. As for
-# the other tasks, ListBucket covers the whole bucket, which also lets the API list each project's run and action
-# records by month, and a lookup of a missing object returns 404 rather than 403.
+# record, merge record, run record, and action record, and writes action records: the record of each action an
+# operator asks for, which it reads back to replay a request sent again and for a ticket's activity. It never deletes
+# one: they expire by lifecycle rule. It never reads a ticket's attachments or agent sessions, which can hold what an
+# agent printed. As for the other tasks, ListBucket covers the whole bucket, which also lets the API list each
+# project's merge, run, and action records by month, and a lookup of a missing object returns 404 rather than 403.
 data "aws_iam_policy_document" "api_context_bucket" {
   statement {
     sid       = "ListBucket"
@@ -304,6 +319,7 @@ data "aws_iam_policy_document" "api_context_bucket" {
       "${local.bucket_prefix_arn.jira}/*/assessment.json",
       "${local.bucket_prefix_arn.jira}/*/assess-queued.json",
       "${local.bucket_prefix_arn.pulls}/*",
+      "${local.bucket_prefix_arn.merges}/*",
       "${local.bucket_prefix_arn.runs}/*",
       "${local.bucket_prefix_arn.actions}/*",
     ]
