@@ -1,0 +1,70 @@
+module "label_context_bucket" {
+  source  = "cloudposse/label/null"
+  version = "0.25.0"
+
+  namespace = local.service_name
+  name      = "context"
+}
+
+# Holds each ticket's assessment (the content it was made from and the answer), its attachments, its agent session, and
+# the ticket worker's watermark state, under jira/, the scan-pull-requests cron's pull request sync records, under
+# pulls/, and its record of each pull request it saw merged, under merges/, the agent worker's record of each agent
+# run, under runs/, and the API's record of each action an operator asked for, under actions/. Public access is fully
+# blocked and encryption is SSE-S3 (AES256) via the module defaults.
+module "context_bucket" {
+  source  = "project-init/s3/aws"
+  version = "0.1.0"
+
+  name    = "${module.label_context_bucket.id}-${var.environment}-${data.aws_caller_identity.current.account_id}"
+  context = module.label_context_bucket.context
+
+  # Under every prefix, a write leaves the one copy that counts and nothing reads an earlier one, so versions would add
+  # cost without value.
+  versioning_enabled = false
+
+  lifecycle_rules = [
+    {
+      id = "glacier-ir-then-expire"
+
+      # Tickets only. A pull request's sync record must live as long as the pull request stays open, and the
+      # scan-pull-requests cron deletes the records it no longer needs: an expired record would make it see an open
+      # pull request for the first time again.
+      prefix = "jira/"
+
+      # S3 skips transitioning objects under 128 KB by default, so mostly attachments move.
+      transitions = [{
+        days          = 30
+        storage_class = "GLACIER_IR"
+      }]
+
+      # Matches Glacier Instant Retrieval's 90-day minimum storage charge.
+      expiration_days = 90
+
+      # Required by the module; inert while versioning is off.
+      noncurrent_expiration_days             = 1
+      abort_incomplete_multipart_upload_days = 7
+    },
+    {
+      id = "expire-run-records"
+
+      # What SAL's agent runs cost, which outlives the tickets' files. Records are too small to be worth a transition.
+      prefix          = "runs/"
+      expiration_days = var.run_record_retention_days
+
+      # Required by the module; inert while versioning is off.
+      noncurrent_expiration_days             = 1
+      abort_incomplete_multipart_upload_days = 7
+    },
+    {
+      id = "expire-action-records"
+
+      # Who asked SAL to do what through the API: the audit trail, which outlives the tickets' files.
+      prefix          = "actions/"
+      expiration_days = var.action_record_retention_days
+
+      # Required by the module; inert while versioning is off.
+      noncurrent_expiration_days             = 1
+      abort_incomplete_multipart_upload_days = 7
+    },
+  ]
+}
