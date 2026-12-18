@@ -1,7 +1,7 @@
 # For each project, one managed policy per task: the ticket worker, the agent worker, the scan-tickets cron, and the
 # scan-pull-requests cron. Each holds everything its task needs, so each task's role gets this one policy attached
 # (worker.tf, cron.tf) and nothing else. A project's policies reach only its own queues, and its own tickets, pull
-# request sync and merge records, and run records in the context bucket. The API's policy is the one exception. Every
+# request sync and merge records, run records, and review records in the context bucket. The API's policy is the one exception. Every
 # task's policy also denies ECS Exec into other tasks. A project with agent_policy_arns also gets an agent role, which
 # holds the client's policies and which the agent worker assumes to hand its agent AWS credentials, and which is denied
 # everything of SAL's (at the end).
@@ -25,11 +25,11 @@ locals {
 
 locals {
   # The context bucket's top-level prefixes, each as the ARN its objects' ARNs start with: tickets under jira/
-  # (contextstore.TicketPrefix), and pull request sync records, merge records, run records, and action records under
-  # pulls/, merges/, runs/, and actions/, each by project key (models.PullRequestRecordsPrefix, MergeRecordsPrefix,
-  # RunRecordsPrefix, and ActionRecordsPrefix).
+  # (contextstore.TicketPrefix), and pull request sync records, merge records, run records, action records, and review
+  # records under pulls/, merges/, runs/, actions/, and reviews/, each by project key (models.PullRequestRecordsPrefix,
+  # MergeRecordsPrefix, RunRecordsPrefix, ActionRecordsPrefix, and ReviewRecordsPrefix).
   bucket_prefix_arn = {
-    for prefix in ["jira", "pulls", "merges", "runs", "actions"] : prefix => "${module.context_bucket.bucket_arn}/${prefix}"
+    for prefix in ["jira", "pulls", "merges", "runs", "actions", "reviews"] : prefix => "${module.context_bucket.bucket_arn}/${prefix}"
   }
 
   # Every object a ticket has sits under jira/<TICKET-KEY>/, and a ticket key is its project key, a hyphen, and a
@@ -51,6 +51,11 @@ locals {
   # The records of a project's agent runs.
   project_run_records_arn = {
     for key, project in local.projects : key => "${local.bucket_prefix_arn.runs}/${key}/*"
+  }
+
+  # The records of a project's pull request reviews: each review's members' results and its review.json.
+  project_review_records_arn = {
+    for key, project in local.projects : key => "${local.bucket_prefix_arn.reviews}/${key}/*"
   }
 
   # The ARN of every project's queues in this environment, and of every project's dead-letter queues (locals.tf).
@@ -196,6 +201,21 @@ data "aws_iam_policy_document" "run_records_write" {
   }
 }
 
+# The agent worker alone records its project's reviews, so this is not in context_bucket_read_write either. It reads them
+# back so a redelivered review job skips the members that finished. context_bucket_read_write's ListBucket lets a lookup
+# of a missing record return 404 rather than 403.
+data "aws_iam_policy_document" "review_records_read_write" {
+  for_each = local.projects
+
+  statement {
+    sid     = "ReadWriteReviewRecords"
+    effect  = "Allow"
+    actions = ["s3:GetObject", "s3:PutObject"]
+    # The slash after the project key keeps SAL's pattern off a project keyed SALX.
+    resources = [local.project_review_records_arn[each.key]]
+  }
+}
+
 # The agent worker receives and acknowledges messages from its own queue, and sends a job whose ticket
 # another agent job holds back to it, delayed, so it is tried again later without counting toward the
 # queue's max_receive_count. Where the project has an agent role, it also assumes that role.
@@ -205,6 +225,7 @@ data "aws_iam_policy_document" "agent_worker" {
   source_policy_documents = concat(local.task_secret_read.agent_worker, [
     data.aws_iam_policy_document.context_bucket_read_write[each.key].json,
     data.aws_iam_policy_document.run_records_write[each.key].json,
+    data.aws_iam_policy_document.review_records_read_write[each.key].json,
     module.agent_queue[each.key].receiver_policy_json,
     module.agent_queue[each.key].sender_policy_json,
     data.aws_iam_policy_document.deny_exec.json,
@@ -215,7 +236,7 @@ resource "aws_iam_policy" "agent_worker" {
   for_each = local.projects
 
   name        = "${each.value.name}-${var.environment}-agent-worker"
-  description = "What the SAL ${each.key} agent worker needs: the Jira, license, GitHub App, and models secrets, the project's tickets in the context bucket, and its queue."
+  description = "What the SAL ${each.key} agent worker needs: the Jira, license, GitHub App, and models secrets, the project's tickets, run records, and review records in the context bucket, and its queue."
   policy      = data.aws_iam_policy_document.agent_worker[each.key].json
 }
 

@@ -9,8 +9,8 @@ module "label_context_bucket" {
 # Holds each ticket's assessment (the content it was made from and the answer), its attachments, its agent session, and
 # the ticket worker's watermark state, under jira/, the scan-pull-requests cron's pull request sync records, under
 # pulls/, and its record of each pull request it saw merged, under merges/, the agent worker's record of each agent
-# run, under runs/, and the API's record of each action an operator asked for, under actions/. Public access is fully
-# blocked and encryption is SSE-S3 (AES256) via the module defaults.
+# run, under runs/, and of each pull request review, under reviews/, and the API's record of each action an operator
+# asked for, under actions/. Public access is fully blocked and encryption is SSE-S3 (AES256) via the module defaults.
 module "context_bucket" {
   source  = "project-init/s3/aws"
   version = "0.1.0"
@@ -50,6 +50,18 @@ module "context_bucket" {
       # What SAL's agent runs cost, which outlives the tickets' files. Records are too small to be worth a transition.
       prefix          = "runs/"
       expiration_days = var.run_record_retention_days
+
+      # Required by the module; inert while versioning is off.
+      noncurrent_expiration_days             = 1
+      abort_incomplete_multipart_upload_days = 7
+    },
+    {
+      id = "expire-review-records"
+
+      # What each review found and cost, which a later reviews dashboard reads. Records are too small to be worth a
+      # transition.
+      prefix          = "reviews/"
+      expiration_days = var.review_record_retention_days
 
       # Required by the module; inert while versioning is off.
       noncurrent_expiration_days             = 1
