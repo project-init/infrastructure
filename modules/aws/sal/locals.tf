@@ -25,6 +25,8 @@ locals {
       }
 
       agent_policy_arns = project.agent_policy_arns
+
+      review = project.review
     }
   }
 
@@ -146,6 +148,11 @@ locals {
       IMPLEMENT_TIME_LIMIT   = var.implement_time_limit
       REVISE_MAX_COST_USD    = tostring(var.revise_max_cost_usd)
       REVISE_TIME_LIMIT      = var.revise_time_limit
+
+      # Caps on each review of a pull request in this project. Each run's own limits keep SAL's defaults.
+      REVIEW_MAX_COST_USD  = tostring(project.review.max_cost_usd)
+      REVIEW_TIME_LIMIT    = project.review.time_limit
+      REVIEW_PARALLEL_RUNS = tostring(project.review.parallel_runs)
 
       # Each receive hides a message for the heartbeat extension, and the heartbeat renews it every
       # interval while its job runs, however long that is. A failed job is left for SQS to redeliver

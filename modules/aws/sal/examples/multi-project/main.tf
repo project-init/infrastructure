@@ -1,5 +1,6 @@
 # Two Jira projects. PAY renames SAL's statuses for its own workflow, gets more agent workers and a slower ticket scan,
-# and lets the agent pull a private image for its tests. Replace the placeholder IDs, then apply and run salctl.
+# lets the agent pull a private image for its tests, and allows larger pull request reviews. Replace the placeholder
+# IDs, then apply and run salctl.
 
 module "sal" {
   source = "project-init/sal/aws"
@@ -59,6 +60,10 @@ module "sal" {
         },
       ]
       agent_policy_arns = [aws_iam_policy.agent_ecr_pull.arn]
+      review = {
+        max_cost_usd = 10
+        time_limit   = "20m"
+      }
     },
   ]
 

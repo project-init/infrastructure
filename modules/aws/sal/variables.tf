@@ -50,6 +50,17 @@ variable "projects" {
     # every command it runs can read. Grant read-only access the repositories' own commands need, such as pulling a
     # private image, and nothing that reaches SAL's own resources. Empty gives the agent no AWS access.
     agent_policy_arns = optional(list(string), [])
+
+    # Caps on each review of a pull request by SAL's review council in this project: its total model cost in US
+    # dollars, how long it may take as a Go duration, and how many of its agent runs go at once. A review at a cap
+    # skips the members it has not run and still posts its comment. Each run within it has its own limits, which SAL
+    # sets: the cost and time caps must exceed them ($1 and 2m by default), or the agent worker refuses to start. The
+    # agent worker reads them from REVIEW_MAX_COST_USD, REVIEW_TIME_LIMIT, and REVIEW_PARALLEL_RUNS.
+    review = optional(object({
+      max_cost_usd  = optional(number, 1.00)
+      time_limit    = optional(string, "15m")
+      parallel_runs = optional(number, 4)
+    }), {})
   }))
   description = "The Jira projects SAL serves. Each needs its key and repositories; ticket_types and statuses default to the module's."
 
@@ -82,6 +93,22 @@ variable "projects" {
   validation {
     condition     = alltrue(flatten([for project in var.projects : [for arn in project.agent_policy_arns : can(regex("^arn:aws[a-z-]*:iam::([0-9]{12}|aws):policy/.+$", arn))]]))
     error_message = "Every entry in a project's agent_policy_arns must be a managed policy ARN, such as arn:aws:iam::123456789012:policy/agent-ecr-pull."
+  }
+
+  validation {
+    condition     = alltrue([for project in var.projects : project.review.max_cost_usd > 0])
+    error_message = "Every project's review.max_cost_usd must be greater than 0."
+  }
+
+  # The same check as revise_time_limit's.
+  validation {
+    condition     = alltrue([for project in var.projects : can(regex("^(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+$", project.review.time_limit)) && can(regex("[1-9]", project.review.time_limit))])
+    error_message = "Every project's review.time_limit must be an unsigned Go duration greater than zero, such as 15m."
+  }
+
+  validation {
+    condition     = alltrue([for project in var.projects : project.review.parallel_runs >= 1 && floor(project.review.parallel_runs) == project.review.parallel_runs])
+    error_message = "Every project's review.parallel_runs must be a whole number, at least 1."
   }
 
   # IAM attaches at most 10 managed policies to a role by default.
