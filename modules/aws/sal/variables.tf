@@ -204,6 +204,18 @@ variable "run_record_retention_days" {
   }
 }
 
+variable "review_record_retention_days" {
+  nullable    = false
+  default     = 730
+  type        = number
+  description = "How many days the context bucket keeps the record of each pull request review, with its findings and cost, in every project."
+
+  validation {
+    condition     = var.review_record_retention_days > 0 && floor(var.review_record_retention_days) == var.review_record_retention_days
+    error_message = "review_record_retention_days must be a whole number of days greater than 0."
+  }
+}
+
 variable "quiet_period" {
   nullable    = false
   default     = "3m"
