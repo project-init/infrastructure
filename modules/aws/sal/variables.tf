@@ -57,7 +57,7 @@ variable "projects" {
     # sets: the cost and time caps must exceed them ($1 and 2m by default), or the agent worker refuses to start. The
     # agent worker reads them from REVIEW_MAX_COST_USD, REVIEW_TIME_LIMIT, and REVIEW_PARALLEL_RUNS.
     review = optional(object({
-      max_cost_usd  = optional(number, 5)
+      max_cost_usd  = optional(number, 1.00)
       time_limit    = optional(string, "15m")
       parallel_runs = optional(number, 4)
     }), {})
