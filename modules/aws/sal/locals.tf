@@ -201,7 +201,7 @@ locals {
   #
   # - REVIEW_PROJECTS: JSON array, in var.projects' order, of {key, agentQueueUrl, repos: [url]}.
   review_intake_cron_env = merge(local.common_env, {
-    CRON_JOB_TYPE   = "review-intake"
+    CRON_JOB_TYPE = "review-intake"
     REVIEW_PROJECTS = jsonencode([
       for project in var.projects : {
         key           = project.key
