@@ -1,8 +1,9 @@
 # For each project, one managed policy per task: the ticket worker, the agent worker, the scan-tickets cron, and the
 # scan-pull-requests cron. Each holds everything its task needs, so each task's role gets this one policy attached
 # (worker.tf, cron.tf) and nothing else. A project's policies reach only its own queues, and its own tickets, pull
-# request sync and merge records, run records, and review records in the context bucket. The API's policy is the one exception. Every
-# task's policy also denies ECS Exec into other tasks. A project with agent_policy_arns also gets an agent role, which
+# request sync and merge records, run records, and review records in the context bucket. Two policies span projects:
+# the review intake's, which sends to every project's agent queue, and the API's. Every task's policy also denies ECS
+# Exec into other tasks. A project with agent_policy_arns also gets an agent role, which
 # holds the client's policies and which the agent worker assumes to hand its agent AWS credentials, and which is denied
 # everything of SAL's (at the end).
 
@@ -27,9 +28,10 @@ locals {
   # The context bucket's top-level prefixes, each as the ARN its objects' ARNs start with: tickets under jira/
   # (contextstore.TicketPrefix), and pull request sync records, merge records, run records, action records, and review
   # records under pulls/, merges/, runs/, actions/, and reviews/, each by project key (models.PullRequestRecordsPrefix,
-  # MergeRecordsPrefix, RunRecordsPrefix, ActionRecordsPrefix, and ReviewRecordsPrefix).
+  # MergeRecordsPrefix, RunRecordsPrefix, ActionRecordsPrefix, and ReviewRecordsPrefix), and the review intake's
+  # records under intake/, which are the deployment's (models.IntakeRecordsPrefix).
   bucket_prefix_arn = {
-    for prefix in ["jira", "pulls", "merges", "runs", "actions", "reviews"] : prefix => "${module.context_bucket.bucket_arn}/${prefix}"
+    for prefix in ["jira", "pulls", "merges", "runs", "actions", "reviews", "intake"] : prefix => "${module.context_bucket.bucket_arn}/${prefix}"
   }
 
   # Every object a ticket has sits under jira/<TICKET-KEY>/, and a ticket key is its project key, a hyphen, and a
@@ -310,6 +312,59 @@ resource "aws_iam_policy" "scan_pull_requests_cron" {
   name        = "${each.value.name}-${var.environment}-scan-pull-requests-cron"
   description = "What the SAL ${each.key} scan-pull-requests cron needs: the GitHub App secret, the project's pull request sync records in the context bucket, and sending to the agent queue."
   policy      = data.aws_iam_policy_document.scan_pull_requests_cron[each.key].json
+}
+
+# The review intake is the deployment's, so its policy is the other that spans projects: it sends review-pull-request
+# jobs to every project's agent queue, and cannot receive or delete them, and reads and writes its own records under
+# intake/. ListBucket lets a lookup of a missing record return 404 rather than 403, as for the other tasks. It reads
+# only the GitHub App secret.
+data "aws_iam_policy_document" "intake_records_read_write" {
+  statement {
+    sid       = "ListBucket"
+    effect    = "Allow"
+    actions   = ["s3:ListBucket"]
+    resources = [module.context_bucket.bucket_arn]
+  }
+
+  statement {
+    sid       = "ReadWriteIntakeRecords"
+    effect    = "Allow"
+    actions   = ["s3:GetObject", "s3:PutObject"]
+    resources = ["${local.bucket_prefix_arn.intake}/*"]
+  }
+}
+
+# Every agent queue's own sender policy names its statements alike, and source_policy_documents refuses a Sid twice, so
+# the intake gets one statement for all of them: send to each project's agent queue, with its KMS key. The module
+# creates a key for every agent queue (sqs.tf leaves create_kms_key at its default), so each has one.
+data "aws_iam_policy_document" "agent_queues_send" {
+  statement {
+    sid       = "SendToAgentQueues"
+    effect    = "Allow"
+    actions   = ["sqs:SendMessage"]
+    resources = [for key in keys(local.projects) : module.agent_queue[key].queue_arn]
+  }
+
+  statement {
+    sid       = "EncryptAgentQueueMessages"
+    effect    = "Allow"
+    actions   = ["kms:Decrypt", "kms:GenerateDataKey"]
+    resources = [for key in keys(local.projects) : module.agent_queue[key].kms_key_arn]
+  }
+}
+
+data "aws_iam_policy_document" "review_intake_cron" {
+  source_policy_documents = concat(local.task_secret_read.review_intake_cron, [
+    data.aws_iam_policy_document.intake_records_read_write.json,
+    data.aws_iam_policy_document.agent_queues_send.json,
+    data.aws_iam_policy_document.deny_exec.json,
+  ])
+}
+
+resource "aws_iam_policy" "review_intake_cron" {
+  name        = "${local.intake_name}-${var.environment}-review-intake-cron"
+  description = "What SAL's review intake cron needs: the GitHub App secret, its records in the context bucket, and sending to every project's agent queue."
+  policy      = data.aws_iam_policy_document.review_intake_cron.json
 }
 
 # The API serves every project's board, so its policy is the module's one policy that spans projects. The module runs no

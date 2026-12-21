@@ -74,6 +74,7 @@ locals {
     agent_worker            = ["jira", "license", "github-app", "models"]
     scan_tickets_cron       = ["jira", "license"]
     scan_pull_requests_cron = ["github-app"]
+    review_intake_cron      = ["github-app"]
     api                     = ["jira", "license"]
   }
   task_secrets = {
@@ -191,6 +192,24 @@ locals {
       QUIET_PERIOD           = var.quiet_period
     })
   }
+
+  # The review intake's name: the deployment's tasks have no project key, so it is the project prefix's sal alone.
+  intake_name = trimsuffix(format(local.project_name_format, ""), "-")
+
+  # The review intake (cron.tf) routes each pull request to the first project, in var.projects' order, whose repos list
+  # its repository, and sends to that project's agent queue. It keeps its records under intake/ in the context bucket.
+  #
+  # - REVIEW_PROJECTS: JSON array, in var.projects' order, of {key, agentQueueUrl, repos: [url]}.
+  review_intake_cron_env = merge(local.common_env, {
+    CRON_JOB_TYPE = "review-intake"
+    REVIEW_PROJECTS = jsonencode([
+      for project in var.projects : {
+        key           = project.key
+        agentQueueUrl = module.agent_queue[project.key].queue_url
+        repos         = [for repo in project.repos : repo.url]
+      }
+    ])
+  })
 
   # What an API run beside the module reads from it (the api_inputs output's env), as strings. The API's own settings,
   # such as PORT, BASE_URL, and its sign-in, come from whoever runs it.

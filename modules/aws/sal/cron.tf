@@ -80,3 +80,45 @@ resource "aws_iam_role_policy_attachment" "scan_pull_requests_cron" {
   role       = module.scan_pull_requests_cron[each.key].task_role_name
   policy_arn = aws_iam_policy.scan_pull_requests_cron[each.key].arn
 }
+
+# One per deployment, not per project: each run searches GitHub once per org for comments that mention SAL, reads the
+# pull requests the search returns, and queues a review-pull-request job on the agent queue of the first project, in the
+# order of var.projects, whose repos list the pull request's repository. It keeps its own records under intake/ in the
+# context bucket, reacts to each comment it queues a review for, and replies once where SAL will not review. It runs no
+# agent, so it never reads the models secret, and it never reaches Jira.
+module "review_intake_cron" {
+  source  = "project-init/cron/aws"
+  version = "v0.4.0"
+
+  environment = var.environment
+  # A project's tasks are named sal-<key>; the intake is the deployment's, so it is named sal alone. As for the projects'
+  # cron jobs, cron_name must differ from every other task's name.
+  service_name = local.intake_name
+  cron_name    = "review-intake"
+
+  schedule_expression = var.schedules.review_intake
+  schedule_enabled    = local.review_intake_cron.schedule_enabled
+
+  # ECS Cluster/Service
+  ecs_cluster_arn    = module.ecs_cluster.ecs_cluster_arn
+  subnets            = var.private_subnet_ids
+  security_groups    = []
+  use_ec2            = false
+  capacity_providers = []
+
+  # ECS Task: the deployment's cronjob image, not a project's override, as it serves every project.
+  image                 = var.images.cronjob
+  environment_variables = [for name, value in local.review_intake_cron_env : { name = name, value = value }]
+  secrets               = local.task_secrets.review_intake_cron
+
+  cpu    = local.review_intake_cron.cpu
+  memory = local.review_intake_cron.memory
+
+  # Load Balancer/Routing
+  vpc_id = var.vpc_id
+}
+
+resource "aws_iam_role_policy_attachment" "review_intake_cron" {
+  role       = module.review_intake_cron.task_role_name
+  policy_arn = aws_iam_policy.review_intake_cron.arn
+}
