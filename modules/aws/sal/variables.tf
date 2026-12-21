@@ -54,10 +54,9 @@ variable "projects" {
     # Caps on each review of a pull request by SAL's review council in this project: its total model cost in US
     # dollars, how long it may take as a Go duration, and how many of its agent runs go at once. A review at a cap
     # skips the members it has not run and still posts its comment. Each run within it has its own limits, which SAL
-    # sets: the cost and time caps must exceed them ($1 and 2m by default), or the agent worker refuses to start. The
-    # agent worker reads them from REVIEW_MAX_COST_USD, REVIEW_TIME_LIMIT, and REVIEW_PARALLEL_RUNS.
+    # sets. The agent worker reads them from REVIEW_MAX_COST_USD, REVIEW_TIME_LIMIT, and REVIEW_PARALLEL_RUNS.
     review = optional(object({
-      max_cost_usd  = optional(number, 1.00)
+      max_cost_usd  = optional(number, 5)
       time_limit    = optional(string, "15m")
       parallel_runs = optional(number, 4)
     }), {})
