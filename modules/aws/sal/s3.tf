@@ -68,6 +68,18 @@ module "context_bucket" {
       abort_incomplete_multipart_upload_days = 7
     },
     {
+      id = "expire-intake-records"
+
+      # The review intake's record of each pull request it queued a review for, and of its last pass. Each is rewritten
+      # when its pull request asks again, so one left alone this long belongs to a pull request nobody asks about.
+      prefix          = "intake/"
+      expiration_days = var.intake_record_retention_days
+
+      # Required by the module; inert while versioning is off.
+      noncurrent_expiration_days             = 1
+      abort_incomplete_multipart_upload_days = 7
+    },
+    {
       id = "expire-action-records"
 
       # Who asked SAL to do what through the API: the audit trail, which outlives the tickets' files.

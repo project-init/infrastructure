@@ -48,6 +48,15 @@ locals {
     }
   }
 
+  # The deployment's one review intake (cron.tf), every minute by default (var.schedules), so a review starts soon after
+  # someone asks. Each run makes one GitHub search per org, against search's own limit of 30 a minute, and reads only the
+  # pull requests it returns. It is no project's, so it is not in defaults, and overrides cannot size it.
+  review_intake_cron = {
+    schedule_enabled = true
+    cpu              = 256
+    memory           = 512
+  }
+
   # The agent workers run on SAL's cluster's EC2 capacity provider. The ticket workers and cron jobs run on Fargate and
   # take no capacity provider.
   agent_capacity_providers = [

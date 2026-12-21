@@ -230,6 +230,18 @@ variable "run_record_retention_days" {
   }
 }
 
+variable "intake_record_retention_days" {
+  nullable    = false
+  default     = 90
+  type        = number
+  description = "How many days the context bucket keeps a record of the review intake's that has not changed: what it queued for one pull request, or its last pass."
+
+  validation {
+    condition     = var.intake_record_retention_days > 0 && floor(var.intake_record_retention_days) == var.intake_record_retention_days
+    error_message = "intake_record_retention_days must be a whole number of days greater than 0."
+  }
+}
+
 variable "review_record_retention_days" {
   nullable    = false
   default     = 730
@@ -360,8 +372,9 @@ variable "schedules" {
     # The ticket queue keeps messages for 2 hours (sqs.tf), so a rate must be at most 120 minutes.
     scan_tickets       = optional(string, "rate(15 minutes)")
     scan_pull_requests = optional(string, "rate(2 minutes)")
+    review_intake      = optional(string, "rate(1 minute)")
   })
-  description = "The EventBridge schedule expressions of the scan-tickets and scan-pull-requests cron jobs, for every project, such as { scan_tickets = \"rate(30 minutes)\" }. scan_tickets must be a cron() expression or a rate of at most 120 minutes, since the ticket queue keeps messages 2 hours. A project's overrides schedule_expression wins."
+  description = "The EventBridge schedule expressions of the scan-tickets and scan-pull-requests cron jobs, for every project, and of the deployment's review intake, such as { scan_tickets = \"rate(30 minutes)\" }. scan_tickets must be a cron() expression or a rate of at most 120 minutes, since the ticket queue keeps messages 2 hours. A project's overrides schedule_expression wins for its own cron jobs."
 
   # try() guards the regex, as HCL evaluates both sides of ||. A rate that does not parse fails.
   validation {
