@@ -334,13 +334,31 @@ data "aws_iam_policy_document" "intake_records_read_write" {
   }
 }
 
+# Every agent queue's own sender policy names its statements alike, and source_policy_documents refuses a Sid twice, so
+# the intake gets one statement for all of them: send to each project's agent queue, with its KMS key. The module
+# creates a key for every agent queue (sqs.tf leaves create_kms_key at its default), so each has one.
+data "aws_iam_policy_document" "agent_queues_send" {
+  statement {
+    sid       = "SendToAgentQueues"
+    effect    = "Allow"
+    actions   = ["sqs:SendMessage"]
+    resources = [for key in keys(local.projects) : module.agent_queue[key].queue_arn]
+  }
+
+  statement {
+    sid       = "EncryptAgentQueueMessages"
+    effect    = "Allow"
+    actions   = ["kms:Decrypt", "kms:GenerateDataKey"]
+    resources = [for key in keys(local.projects) : module.agent_queue[key].kms_key_arn]
+  }
+}
+
 data "aws_iam_policy_document" "review_intake_cron" {
-  source_policy_documents = concat(
-    local.task_secret_read.review_intake_cron,
-    [data.aws_iam_policy_document.intake_records_read_write.json],
-    [for key in keys(local.projects) : module.agent_queue[key].sender_policy_json],
-    [data.aws_iam_policy_document.deny_exec.json],
-  )
+  source_policy_documents = concat(local.task_secret_read.review_intake_cron, [
+    data.aws_iam_policy_document.intake_records_read_write.json,
+    data.aws_iam_policy_document.agent_queues_send.json,
+    data.aws_iam_policy_document.deny_exec.json,
+  ])
 }
 
 resource "aws_iam_policy" "review_intake_cron" {
