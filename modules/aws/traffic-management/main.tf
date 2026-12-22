@@ -345,8 +345,10 @@ resource "aws_wafv2_web_acl" "waf" {
         vendor_name = "AWS"
 
         rule_action_override {
+          # Must be count, not allow: allow is a terminating action, so oversized bodies would skip every later rule
+          # (IP reputation, SQLi, anonymous IP, rate limit). count lets them through but keeps evaluating the rest.
           action_to_use {
-            allow {}
+            count {}
           }
           name = "SizeRestrictions_BODY"
         }

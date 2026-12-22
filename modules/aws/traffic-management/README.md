@@ -6,6 +6,12 @@ Module used to set up your internal load balancer, Cloudfront and a WAF.
 
 Check our [Examples](examples) for full usage information.
 
+## Upgrade notes
+
+Request bodies over 8 KB are now checked by the remaining WAF rules (IP reputation, SQL injection, anonymous IP and the
+IP rate limit). The `SizeRestrictions_BODY` override was `allow`, which skipped those rules; it is now `count`. Services
+that accept file uploads should test them before upgrading.
+
 <!-- BEGIN_TF_DOCS -->
 
 ## Resources
