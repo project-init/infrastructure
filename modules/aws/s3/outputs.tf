@@ -17,3 +17,8 @@ output "env_variables" {
     }
   ]
 }
+
+output "malware_protection_plan_arn" {
+  description = "GuardDuty Malware Protection plan ARN. Null when malware_protection is null."
+  value       = one(aws_guardduty_malware_protection_plan.this[*].arn)
+}
