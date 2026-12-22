@@ -184,3 +184,11 @@ variable "lifecycle_rules" {
     error_message = "Lifecycle transition storage_class must be STANDARD_IA, ONEZONE_IA, INTELLIGENT_TIERING, GLACIER_IR, GLACIER, or DEEP_ARCHIVE."
   }
 }
+
+variable "malware_protection" {
+  description = "Scans new objects with GuardDuty Malware Protection for S3 and tags each with its result. Null disables scanning; empty object_prefixes scans the whole bucket."
+  type = object({
+    object_prefixes = optional(list(string), [])
+  })
+  default = null
+}
