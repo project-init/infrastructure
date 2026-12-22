@@ -290,8 +290,8 @@ resource "aws_cloudfront_distribution" "alb_distribution" {
 
   restrictions {
     geo_restriction {
-      restriction_type = "whitelist"
-      locations        = ["US"]
+      restriction_type = length(var.allowed_country_codes) > 0 ? "whitelist" : "none"
+      locations        = var.allowed_country_codes
     }
   }
 
@@ -435,12 +435,6 @@ resource "aws_wafv2_web_acl" "waf" {
       rate_based_statement {
         limit              = var.ip_rate_limit
         aggregate_key_type = "IP"
-
-        scope_down_statement {
-          geo_match_statement {
-            country_codes = var.allowed_country_codes
-          }
-        }
       }
     }
 
