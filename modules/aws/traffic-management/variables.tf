@@ -65,7 +65,13 @@ variable "secure_token" {
 variable "allowed_country_codes" {
   type        = list(string)
   default     = ["US"]
-  description = "The country codes to allow traffic from."
+  nullable    = false
+  description = "The ISO 3166-1 alpha-2 country codes CloudFront serves; requests from other countries are blocked. An empty list allows all countries."
+
+  validation {
+    condition     = alltrue([for c in var.allowed_country_codes : can(regex("^[A-Z]{2}$", c))])
+    error_message = "Each country code must be two uppercase letters, such as US."
+  }
 }
 
 variable "ip_rate_limit" {
