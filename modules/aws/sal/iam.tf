@@ -220,7 +220,8 @@ data "aws_iam_policy_document" "review_records_read_write" {
 
 # The agent worker receives and acknowledges messages from its own queue, and sends a job whose ticket
 # another agent job holds back to it, delayed, so it is tried again later without counting toward the
-# queue's max_receive_count. Where the project has an agent role, it also assumes that role.
+# queue's max_receive_count. Where the project has an agent role, it also assumes that role, and where the deployment
+# calls Amazon Bedrock as a role, that one too (bedrock.tf).
 data "aws_iam_policy_document" "agent_worker" {
   for_each = local.projects
 
@@ -231,7 +232,7 @@ data "aws_iam_policy_document" "agent_worker" {
     module.agent_queue[each.key].receiver_policy_json,
     module.agent_queue[each.key].sender_policy_json,
     data.aws_iam_policy_document.deny_exec.json,
-  ], [for key, document in data.aws_iam_policy_document.assume_agent_run : document.json if key == each.key])
+  ], [for key, document in data.aws_iam_policy_document.assume_agent_run : document.json if key == each.key], data.aws_iam_policy_document.assume_bedrock[*].json)
 }
 
 resource "aws_iam_policy" "agent_worker" {

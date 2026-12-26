@@ -77,8 +77,12 @@ locals {
     review_intake_cron      = ["github-app"]
     api                     = ["jira", "license"]
   }
+  # The agent worker leaves out the models secret's Bedrock keys when it calls Bedrock as a role (bedrock.tf).
   task_secrets = {
-    for task, kinds in local.task_secret_kinds : task => flatten([for kind in kinds : lookup(local.secret_env, kind, [])])
+    for task, kinds in local.task_secret_kinds : task => [
+      for secret in flatten([for kind in kinds : lookup(local.secret_env, kind, [])]) : secret
+      if !(task == "agent_worker" && contains(local.bedrock_secret_keys, secret.name))
+    ]
   }
 
   # SQS_QUEUE_URL: the queue a worker consumes, or the one a cron job sends to.
@@ -116,7 +120,7 @@ locals {
   # ready plan's comment names APPROVED_STATUS. Before a job runs, the worker checks that its ticket's
   # status still calls for the job, as the ticket worker decided when it queued it.
   agent_worker_env = {
-    for key, project in local.projects : key => merge(local.common_env, local.agent_queue_env[key], local.agent_aws_env[key], {
+    for key, project in local.projects : key => merge(local.common_env, local.agent_queue_env[key], local.agent_aws_env[key], local.bedrock_env, {
       # The models each weight runs, and the weight each job runs when its ticket names none, in cleanenv's map form,
       # weight:model,... with no spaces. cleanenv splits each pair at its first colon, so a model ID may hold colons, as
       # Bedrock's do; the variables' validations keep out commas and spaces.

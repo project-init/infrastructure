@@ -442,7 +442,7 @@ variable "models" {
     heavy  = "anthropic/claude-sonnet-5-5"
   }
   type        = map(string)
-  description = "The model each weight runs, as provider/model, in every project: the weights light, medium, and heavy, any two of which may name the same model. A ticket's label picks one, or default_weights for a ticket that names none. Each model's provider needs its key in the models secret. Providers: anthropic, openai, google, xai, deepseek, openrouter, and amazon-bedrock. The agent worker reads it from AGENT_WEIGHTS."
+  description = "The model each weight runs, as provider/model, in every project: the weights light, medium, and heavy, any two of which may name the same model. A ticket's label picks one, or default_weights for a ticket that names none. Each model's provider needs its key in the models secret, except amazon-bedrock's when bedrock.auth is role. Providers: anthropic, openai, google, xai, deepseek, openrouter, and amazon-bedrock, whose model is Bedrock's model or inference profile ID, such as amazon-bedrock/us.anthropic.claude-sonnet-5-5. The agent worker reads it from AGENT_WEIGHTS."
 
   # The agent worker requires these three weights and knows no other (internal/agent/model.go).
   validation {
@@ -455,6 +455,21 @@ variable "models" {
   validation {
     condition     = alltrue([for model in values(var.models) : can(regex("^[^,\\s/]+/[^,\\s]+$", model))])
     error_message = "Each model in models must be provider/model with no comma or space, such as anthropic/claude-sonnet-5-5."
+  }
+}
+
+variable "bedrock" {
+  nullable = false
+  default  = {}
+  type = object({
+    auth   = optional(string, "role")
+    region = optional(string)
+  })
+  description = "How the agent worker calls Amazon Bedrock, when models names an amazon-bedrock model. auth role, the default, has the module create the role sal-<environment>-bedrock, which may invoke only those models, and every agent run assumes it, so its credentials last the run and no key is stored. auth key uses AWS_BEARER_TOKEN_BEDROCK and BEDROCK_REGION from the models secret instead. region is where a role calls Bedrock, the deployment's region by default; an inference profile must exist there. The agent worker reads them from AGENT_BEDROCK_ROLE_ARN and BEDROCK_REGION."
+
+  validation {
+    condition     = contains(["role", "key"], var.bedrock.auth)
+    error_message = "bedrock.auth must be role or key."
   }
 }
 
