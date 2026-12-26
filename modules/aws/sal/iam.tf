@@ -633,8 +633,8 @@ resource "aws_iam_role_policy" "agent_run_deny" {
 }
 
 # What the person who sets SAL up needs, and nothing else: reading and writing SAL's secrets, restarting SAL's services
-# so they read new values, and the deploy health check (scripts/deploy/healthcheck.sh), which starts one task of each
-# worker. The client attaches it to that person. It can replace any credential SAL holds, so it is as sensitive as the
+# so they read new values, the deploy health check (scripts/deploy/healthcheck.sh), which starts one task of each
+# worker, and checking the Bedrock models the agent runs call as a role. The client attaches it to that person. It can replace any credential SAL holds, so it is as sensitive as the
 # secrets themselves.
 locals {
   setup_secret_kms_key_arns = [for secret in values(module.secret) : secret.kms_key_arn]
@@ -719,6 +719,19 @@ data "aws_iam_policy_document" "setup" {
     effect    = "Allow"
     actions   = ["ecs:DescribeTaskDefinition"]
     resources = ["*"]
+  }
+
+  # salctl checks each Bedrock model that the agent runs call as the Bedrock role (bedrock.tf) with the person's own
+  # credentials, since only the agent workers may assume the role: that the model or inference profile exists in the
+  # Bedrock region. Reading them spends nothing.
+  dynamic "statement" {
+    for_each = local.bedrock_role_enabled ? [1] : []
+    content {
+      sid       = "CheckBedrockModels"
+      effect    = "Allow"
+      actions   = ["bedrock:GetInferenceProfile", "bedrock:GetFoundationModel"]
+      resources = local.bedrock_resource_arns
+    }
   }
 
   # RunTask hands the task its roles: the workers' alone, and only to ECS.

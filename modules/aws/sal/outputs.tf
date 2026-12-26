@@ -5,7 +5,7 @@ output "secret_names" {
 
 output "setup_policy_arn" {
   value       = aws_iam_policy.setup.arn
-  description = "The policy the person who sets SAL up needs: reading and writing SAL's secrets, restarting its services, and running the deploy health check. Attach it to that person alone: it can replace any credential SAL holds."
+  description = "The policy the person who sets SAL up needs: reading and writing SAL's secrets, restarting its services, running the deploy health check, and checking the Bedrock models SAL calls as a role. Attach it to that person alone: it can replace any credential SAL holds."
 }
 
 output "agent_run_role_arns" {
@@ -31,7 +31,7 @@ output "api_inputs" {
 
 output "setup" {
   value = {
-    version     = 2
+    version     = 3
     environment = var.environment
     account_id  = data.aws_caller_identity.current.account_id
     region      = data.aws_region.current.region
@@ -44,6 +44,13 @@ output "setup" {
     cluster          = module.ecs_cluster.ecs_cluster_name
     setup_policy_arn = aws_iam_policy.setup.arn
     models           = var.models
+    # How the agent worker calls Amazon Bedrock: auth role, as role_arn, in region, or auth key, with the models
+    # secret's key. role_arn is null with no role, as when models names no amazon-bedrock model.
+    bedrock = {
+      auth     = var.bedrock.auth
+      region   = local.bedrock_region
+      role_arn = one(aws_iam_role.bedrock[*].arn)
+    }
     projects = [
       for key, project in local.projects : {
         key = key
@@ -62,5 +69,5 @@ output "setup" {
       }
     ]
   }
-  description = "What salctl reads to set SAL up, and nothing else: version (2), the environment, account, and region, the names of SAL's secrets (jira, license, github_app, and models), the cluster, the setup policy's ARN, the models variable, and each project's key, worker service names, ticket types, statuses, and repository URLs. It holds no secret value. salctl refuses a version it does not know, so bump version whenever this shape changes. A configuration that runs an API on SAL's cluster adds api_service, api_base_url, and secrets.api to it, which salctl's go-live and check then restart and health-check."
+  description = "What salctl reads to set SAL up, and nothing else: version (3), the environment, account, and region, the names of SAL's secrets (jira, license, github_app, and models), the cluster, the setup policy's ARN, the models variable, how the agent worker calls Amazon Bedrock (bedrock: auth, region, and role_arn, null with no role), and each project's key, worker service names, ticket types, statuses, and repository URLs. It holds no secret value. salctl refuses a version it does not know, so bump version whenever this shape changes. A configuration that runs an API on SAL's cluster adds api_service, api_base_url, and secrets.api to it, which salctl's go-live and check then restart and health-check."
 }
