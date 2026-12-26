@@ -13,6 +13,11 @@ output "agent_run_role_arns" {
   description = "Each project's agent role, by project key, for the projects that list agent_policy_arns. Name it in a resource policy, such as an ECR repository's in another account, that must let the agent in."
 }
 
+output "bedrock_role_arn" {
+  value       = one(aws_iam_role.bedrock[*].arn)
+  description = "The role SAL's agent runs call Amazon Bedrock as, when models names an amazon-bedrock model and bedrock.auth is role, and null otherwise. It may invoke only those models."
+}
+
 output "api_inputs" {
   value = {
     cluster_name = module.ecs_cluster.ecs_cluster_name

@@ -104,9 +104,19 @@ a `url` and a one-sentence `description` the agent reads. Optionally:
 | ----------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | `models`          | Anthropic Haiku, Sonnet, Sonnet               | The model each weight runs, `light`, `medium`, and `heavy`, as `provider/model`. A ticket picks a weight with a `sal:model:<weight>` label. |
 | `default_weights` | assess medium, implement medium, revise light | The weight each job runs when its ticket names none. Give `revise` the lightest, since its limits are the tightest.                         |
+| `bedrock`         | `auth = "role"`, the deployment's region      | How SAL calls Amazon Bedrock when `models` names an `amazon-bedrock` model: as a role the module creates, or with a key.                     |
 
 The providers are `anthropic`, `openai`, `google`, `xai`, `deepseek`, `openrouter`, and `amazon-bedrock`. Each provider
-`models` names needs its key in the models secret.
+`models` names needs its key in the models secret, except Amazon Bedrock called as a role.
+
+An `amazon-bedrock` model is Bedrock's model or inference profile ID, such as
+`amazon-bedrock/us.anthropic.claude-sonnet-5-5`. With `bedrock.auth` at `role`, the module creates
+`sal-<environment>-bedrock`, which may invoke only the models `models` names, and every agent run assumes it, so its
+credentials expire with the run and no Bedrock key is stored. Before the first run, enable the models in the account:
+submit Anthropic's use-case form in the Bedrock console, and invoke each model once in its playground as someone who may
+subscribe to AWS Marketplace offers, since the role may not. An inference profile routes calls to several regions, so a
+service control policy must allow Bedrock in each. With `key`, set `AWS_BEARER_TOKEN_BEDROCK` and `BEDROCK_REGION` in the
+models secret instead.
 
 ### Schedules
 
