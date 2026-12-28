@@ -1,6 +1,6 @@
 [tools]
-opentofu = "1.13.12"
-awscli = "2.44.5"
+opentofu = "1.13.13"
+awscli = "2.44.8"
 terraform-docs = "0.25.1"
 jq = "1.8.2"
 gh = "2.108.0"
@@ -10,10 +10,10 @@ go = "1.27.5"
 golangci-lint = "2.16.0"
 
 # SRE and Docs
-"github:project-init/devex" = "v0.37.0"
+"github:project-init/devex" = "v0.40.0"
 
 # Markdown
-oxfmt = "0.83.0"
+oxfmt = "0.84.0"
 
 [settings]
 experimental = true
