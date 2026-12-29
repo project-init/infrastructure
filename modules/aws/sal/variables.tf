@@ -6,8 +6,8 @@ variable "environment" {
 
 # Each project gets its own queues and policies, and a runtime runs its own workers and cron jobs for it. A project's
 # tasks read and write only its own objects in the context bucket: every object a ticket has sits under
-# jira/<TICKET-KEY>/ (internal/contextstore), and a ticket key starts with its project key; the scan-pull-requests cron
-# job keeps its pull requests' sync records under pulls/<KEY>/.
+# jira/<TICKET-KEY>/ (internal/contextstore), and a ticket key starts with its project key; the review intake keeps SAL's
+# pull requests' sync records under pulls/<KEY>/.
 variable "projects" {
   nullable = false
   type = list(object({
@@ -16,7 +16,7 @@ variable "projects" {
 
     # The repositories the agent works on. Every agent run checks out all of them; the implement job pushes
     # sal/<ticket> branches to them and opens pull requests, so the GitHub App needs write access to each. The agent
-    # worker reads them from REPOS, and so does the scan-pull-requests cron job, which watches their pull requests.
+    # worker reads them from REPOS, and the review intake reads their pull requests.
     repos = list(object({
       url         = string
       description = string
@@ -258,7 +258,7 @@ variable "quiet_period" {
   nullable    = false
   default     = "3m"
   type        = string
-  description = "How long the scan-pull-requests cron job waits after a pull request's last comment or review before it queues a revision, as a Go duration such as 3m, in every project. The cron job reads it from QUIET_PERIOD."
+  description = "How long the review intake waits after a pull request's last comment or review that mentions SAL before it queues a revision, as a Go duration such as 3m, in every project. The intake reads it from QUIET_PERIOD."
 
   # The same check as revise_time_limit's.
   validation {
@@ -270,7 +270,7 @@ variable "quiet_period" {
 variable "ignore_comments_before" {
   nullable    = false
   type        = string
-  description = "An RFC 3339 timestamp, such as 2026-12-01T00:00:00Z. In every project, the scan-pull-requests cron job ignores pull request comments and reviews made before it. The cron job reads it from IGNORE_COMMENTS_BEFORE."
+  description = "An RFC 3339 timestamp, such as 2026-12-01T00:00:00Z. In every project, the review intake ignores comments and reviews on SAL's pull requests made before it when it decides on revisions. The intake reads it from IGNORE_COMMENTS_BEFORE."
 
   # formatdate accepts only an RFC 3339 timestamp.
   validation {
@@ -370,11 +370,10 @@ variable "schedules" {
   default  = {}
   type = object({
     # The ticket queue keeps messages for 2 hours (sqs.tf), so a rate must be at most 120 minutes.
-    scan_tickets       = optional(string, "rate(15 minutes)")
-    scan_pull_requests = optional(string, "rate(2 minutes)")
-    review_intake      = optional(string, "rate(1 minute)")
+    scan_tickets  = optional(string, "rate(15 minutes)")
+    review_intake = optional(string, "rate(1 minute)")
   })
-  description = "The EventBridge schedule expressions of the scan-tickets and scan-pull-requests cron jobs, for every project, and of the deployment's review intake, such as { scan_tickets = \"rate(30 minutes)\" }. scan_tickets must be a cron() expression or a rate of at most 120 minutes, since the ticket queue keeps messages 2 hours. A project's overrides schedule_expression wins for its own cron jobs."
+  description = "The EventBridge schedule expressions of the scan-tickets cron job, for every project, and of the deployment's review intake, such as { scan_tickets = \"rate(30 minutes)\" }. scan_tickets must be a cron() expression or a rate of at most 120 minutes, since the ticket queue keeps messages 2 hours. A project's overrides schedule_expression wins for its own cron jobs."
 
   # try() guards the regex, as HCL evaluates both sides of ||. A rate that does not parse fails.
   validation {
@@ -414,12 +413,6 @@ variable "overrides" {
       idle_minutes  = optional(number)
     }))
     scan_tickets_cron = optional(object({
-      schedule_expression = optional(string)
-      schedule_enabled    = optional(bool)
-      cpu                 = optional(number)
-      memory              = optional(number)
-    }))
-    scan_pull_requests_cron = optional(object({
       schedule_expression = optional(string)
       schedule_enabled    = optional(bool)
       cpu                 = optional(number)

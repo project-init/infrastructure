@@ -1,5 +1,5 @@
-# For each project, one managed policy per task: the ticket worker, the agent worker, the scan-tickets cron, and the
-# scan-pull-requests cron. Each holds everything its task needs, so each task's role gets this one policy attached
+# For each project, one managed policy per task: the ticket worker, the agent worker, and the scan-tickets cron. Each
+# holds everything its task needs, so each task's role gets this one policy attached
 # (worker.tf, cron.tf) and nothing else. A project's policies reach only its own queues, and its own tickets, pull
 # request sync and merge records, run records, and review records in the context bucket. Two policies span projects:
 # the review intake's, which sends to every project's agent queue, and the API's. Every task's policy also denies ECS
@@ -262,63 +262,11 @@ resource "aws_iam_policy" "scan_tickets_cron" {
   policy      = data.aws_iam_policy_document.scan_tickets_cron[each.key].json
 }
 
-# The scan-pull-requests cron job reads and writes its project's pull request sync records, deletes those of pull
-# requests that closed, and writes a merge record for each that merged, which it never reads or deletes. ListBucket lets
-# it list the sync records, and lets a lookup of a missing record return 404 rather than 403. As for the other tasks, it
-# covers the whole bucket: an s3:prefix condition would leave out that lookup, since a request for one object carries no
-# s3:prefix.
-data "aws_iam_policy_document" "pull_records_read_write" {
-  for_each = local.projects
-
-  statement {
-    sid       = "ListBucket"
-    effect    = "Allow"
-    actions   = ["s3:ListBucket"]
-    resources = [module.context_bucket.bucket_arn]
-  }
-
-  statement {
-    sid     = "ReadWriteDeletePullRecords"
-    effect  = "Allow"
-    actions = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
-    # Every sync record the cron job keeps sits under pulls/<PROJECT>/; the slash ends the project key, so SAL's
-    # pattern does not match a project keyed SALX.
-    resources = [local.project_pull_records_arn[each.key]]
-  }
-
-  statement {
-    sid     = "WriteMergeRecords"
-    effect  = "Allow"
-    actions = ["s3:PutObject"]
-    # As for the sync records, the slash after the project key keeps SAL's pattern off a project keyed SALX.
-    resources = [local.project_merge_records_arn[each.key]]
-  }
-}
-
-# The cron job only sends revise-pull-request jobs: it cannot receive or delete them. It reads only the GitHub App
-# secret, never the Jira one.
-data "aws_iam_policy_document" "scan_pull_requests_cron" {
-  for_each = local.projects
-
-  source_policy_documents = concat(local.task_secret_read.scan_pull_requests_cron, [
-    data.aws_iam_policy_document.pull_records_read_write[each.key].json,
-    module.agent_queue[each.key].sender_policy_json,
-    data.aws_iam_policy_document.deny_exec.json,
-  ])
-}
-
-resource "aws_iam_policy" "scan_pull_requests_cron" {
-  for_each = local.projects
-
-  name        = "${each.value.name}-${var.environment}-scan-pull-requests-cron"
-  description = "What the SAL ${each.key} scan-pull-requests cron needs: the GitHub App secret, the project's pull request sync records in the context bucket, and sending to the agent queue."
-  policy      = data.aws_iam_policy_document.scan_pull_requests_cron[each.key].json
-}
-
 # The review intake is the deployment's, so its policy is the other that spans projects: it sends review-pull-request
-# jobs to every project's agent queue, and cannot receive or delete them, and reads and writes its own records under
-# intake/. ListBucket lets a lookup of a missing record return 404 rather than 403, as for the other tasks. It reads
-# only the GitHub App secret.
+# and revise-pull-request jobs to every project's agent queue, and cannot receive or delete them, reads and writes its
+# own records under intake/ and every project's pull request sync records, and writes every project's merge records,
+# which it never reads. It deletes nothing: a closed pull request's sync record stays, marked closed. ListBucket lets a
+# lookup of a missing record return 404 rather than 403, as for the other tasks. It reads only the GitHub App secret.
 data "aws_iam_policy_document" "intake_records_read_write" {
   statement {
     sid       = "ListBucket"
@@ -328,10 +276,19 @@ data "aws_iam_policy_document" "intake_records_read_write" {
   }
 
   statement {
-    sid       = "ReadWriteIntakeRecords"
+    sid     = "ReadWriteIntakeRecords"
+    effect  = "Allow"
+    actions = ["s3:GetObject", "s3:PutObject"]
+    # Every project's sync records sit under pulls/<PROJECT>/; the slash ends the project key, so SAL's pattern does not
+    # match a project keyed SALX.
+    resources = concat(["${local.bucket_prefix_arn.intake}/*"], [for key in keys(local.projects) : local.project_pull_records_arn[key]])
+  }
+
+  statement {
+    sid       = "WriteMergeRecords"
     effect    = "Allow"
-    actions   = ["s3:GetObject", "s3:PutObject"]
-    resources = ["${local.bucket_prefix_arn.intake}/*"]
+    actions   = ["s3:PutObject"]
+    resources = [for key in keys(local.projects) : local.project_merge_records_arn[key]]
   }
 }
 
@@ -364,7 +321,7 @@ data "aws_iam_policy_document" "review_intake_cron" {
 
 resource "aws_iam_policy" "review_intake_cron" {
   name        = "${local.intake_name}-${var.environment}-review-intake-cron"
-  description = "What SAL's review intake cron needs: the GitHub App secret, its records in the context bucket, and sending to every project's agent queue."
+  description = "What SAL's review intake cron needs: the GitHub App secret, its records and SAL's pull requests' sync and merge records in the context bucket, and sending to every project's agent queue."
   policy      = data.aws_iam_policy_document.review_intake_cron.json
 }
 

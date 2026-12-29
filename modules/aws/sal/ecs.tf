@@ -37,19 +37,10 @@ locals {
       cpu                 = 256
       memory              = 512
     }
-
-    # Every 2 minutes by default (var.schedules), so a revision starts soon after a reviewer mentions SAL. Each run makes at least one GitHub call
-    # per repository, against the GitHub App installation's rate limit, which every project and the agent worker share.
-    scan_pull_requests_cron = {
-      schedule_expression = var.schedules.scan_pull_requests
-      schedule_enabled    = true
-      cpu                 = 256
-      memory              = 512
-    }
   }
 
-  # The deployment's one review intake (cron.tf), every minute by default (var.schedules), so a review starts soon after
-  # someone asks. Each run makes one GitHub search per org, against search's own limit of 30 a minute, and reads only the
+  # The deployment's one review intake (cron.tf), every minute by default (var.schedules), so a review or a revision
+  # starts soon after someone asks. Each run makes one GitHub search per org, against search's own limit of 30 a minute, and reads only the
   # pull requests it returns. It is no project's, so it is not in defaults, and overrides cannot size it.
   review_intake_cron = {
     schedule_enabled = true
@@ -71,10 +62,9 @@ locals {
   task_env = {
     for key in keys(local.projects) : key => {
       for task, env in {
-        ticket_worker           = local.ticket_worker_env[key]
-        agent_worker            = local.agent_worker_env[key]
-        scan_tickets_cron       = local.scan_tickets_cron_env[key]
-        scan_pull_requests_cron = local.scan_pull_requests_cron_env[key]
+        ticket_worker     = local.ticket_worker_env[key]
+        agent_worker      = local.agent_worker_env[key]
+        scan_tickets_cron = local.scan_tickets_cron_env[key]
       } : task => [for name, value in env : { name = name, value = value }]
     }
   }
