@@ -81,6 +81,13 @@ variable "allowed_country_codes" {
   }
 }
 
+variable "block_anonymous_ips" {
+  type        = bool
+  default     = true
+  nullable    = false
+  description = "Whether to block VPN and hosting-provider traffic with the AWS anonymous IP rule group (AWSManagedRulesAnonymousIpList). false removes that rule."
+}
+
 variable "ip_rate_limit" {
   type        = number
   default     = 1000

@@ -43,3 +43,44 @@ run "size_restrictions_body_is_counted" {
     error_message = "No rule_action_override may use allow, which skips later rules."
   }
 }
+
+run "anonymous_ip_rule_is_present_by_default" {
+  command = plan
+
+  variables {
+    environment             = "test"
+    vpc_id                  = "vpc-12345678"
+    ipv4_primary_cidr_block = "10.0.0.0/16"
+    private_subnet_ids      = ["subnet-12345678"]
+    domain                  = "example.com"
+    hosted_zone_id          = "Z1234567890"
+    acm_certificate_arn     = "arn:aws:acm:us-east-1:123456789012:certificate/12345678-1234-1234-1234-123456789012"
+    secure_token            = "token"
+  }
+
+  assert {
+    condition     = length([for r in aws_wafv2_web_acl.waf.rule : r if r.name == "AWS-AWSManagedRulesAnonymousIpList"]) == 1
+    error_message = "AWSManagedRulesAnonymousIpList must be present when block_anonymous_ips is left at its default."
+  }
+}
+
+run "anonymous_ip_rule_is_removed_when_disabled" {
+  command = plan
+
+  variables {
+    environment             = "test"
+    vpc_id                  = "vpc-12345678"
+    ipv4_primary_cidr_block = "10.0.0.0/16"
+    private_subnet_ids      = ["subnet-12345678"]
+    domain                  = "example.com"
+    hosted_zone_id          = "Z1234567890"
+    acm_certificate_arn     = "arn:aws:acm:us-east-1:123456789012:certificate/12345678-1234-1234-1234-123456789012"
+    secure_token            = "token"
+    block_anonymous_ips     = false
+  }
+
+  assert {
+    condition     = length([for r in aws_wafv2_web_acl.waf.rule : r if r.name == "AWS-AWSManagedRulesAnonymousIpList"]) == 0
+    error_message = "AWSManagedRulesAnonymousIpList must be removed when block_anonymous_ips is false."
+  }
+}
