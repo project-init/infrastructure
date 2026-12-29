@@ -42,7 +42,7 @@ module "ticket_queue" {
 }
 
 # Consumed by the agent worker, which runs assess, implement, revise-pull-request, and handoff-pull-request jobs one at
-# a time. The ticket worker sends it assess and implement jobs, the scan-pull-requests cron revise-pull-request jobs, and
+# a time. The ticket worker sends it assess and implement jobs, the review intake review-pull-request and revise-pull-request jobs, and
 # the API a handoff-pull-request job for each pull request an operator takes over. The agent worker also sends to it: a
 # job whose ticket another agent job holds goes back to it, delayed.
 module "agent_queue" {

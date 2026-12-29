@@ -8,9 +8,10 @@ them from review comments that mention it.
 
 - An ECS cluster on EC2 Graviton instances, scaled by the agent workers.
 - For each Jira project: a ticket worker and an agent worker, each an ECS service with its queue and dead-letter queue,
-  and the scan-tickets and scan-pull-requests cron jobs on EventBridge schedules.
+  and the scan-tickets cron job on an EventBridge schedule.
 - One review intake cron job for the deployment, every minute, which finds comments asking SAL to review a pull request
-  and queues each review on the agent queue of the first project whose repositories list the pull request's.
+  and queues each review on the agent queue of the first project whose repositories list the pull request's, and
+  queues a revision of SAL's own pull request, on its ticket's project's agent queue, for comments that mention SAL.
 - A context bucket in S3 that holds each ticket's synced state, its assessment, a record of each agent run and pull
   request review, and the review intake's records.
 - One Secrets Manager secret per kind of credential, created with empty keys, so no credential reaches Terraform state.
@@ -123,7 +124,7 @@ model with your own credentials, which the setup policy lets read the models, an
 
 | Variable       | Default                                       | What it sets                                                                                                                                                                 |
 | -------------- | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `schedules`    | scan_tickets 15 min, scan_pull_requests 2 min | How often the cron jobs run, as `rate()` or `cron()` expressions. `scan_tickets` must be a `cron()` or a rate of at most 120 minutes. A project's `overrides` schedule wins. |
+| `schedules`    | scan_tickets 15 min, review_intake 1 min      | How often the cron jobs run, as `rate()` or `cron()` expressions. `scan_tickets` must be a `cron()` or a rate of at most 120 minutes. A project's `overrides` schedule wins. |
 | `quiet_period` | `"3m"`                                        | How long SAL waits after a pull request's newest comment before it revises.                                                                                                  |
 
 ### Limits

@@ -4,8 +4,7 @@ locals {
 
   # Each project by its key, with the module's defaults filled in. Its queues, policies, and tasks are named after
   # name, such as sal-sal. The worker and cron modules name each IAM role "<name>-<task>-execution-task-role", at most
-  # 64 characters; with a key of at most 10 characters, the longest, sal-<key>-scan-pull-requests-execution-task-role,
-  # is 53.
+  # 64 characters; with a key of at most 10 characters, sal-<key>-scan-tickets-execution-task-role is 47.
   projects = {
     for project in var.projects : project.key => {
       name         = format(local.project_name_format, lower(project.key))
@@ -70,12 +69,11 @@ locals {
   # The secrets each task gets. ECS sets their keys as environment variables when the task starts, with the task's
   # role, whose policy lets it read them (iam.tf). The models secret goes to the agent worker alone.
   task_secret_kinds = {
-    ticket_worker           = ["jira", "license"]
-    agent_worker            = ["jira", "license", "github-app", "models"]
-    scan_tickets_cron       = ["jira", "license"]
-    scan_pull_requests_cron = ["github-app"]
-    review_intake_cron      = ["github-app"]
-    api                     = ["jira", "license"]
+    ticket_worker      = ["jira", "license"]
+    agent_worker       = ["jira", "license", "github-app", "models"]
+    scan_tickets_cron  = ["jira", "license"]
+    review_intake_cron = ["github-app"]
+    api                = ["jira", "license"]
   }
   # The agent worker leaves out the models secret's Bedrock keys when it calls Bedrock as a role (bedrock.tf).
   task_secrets = {
@@ -183,29 +181,20 @@ locals {
     })
   }
 
-  # The job watches the pull requests in the project's repositories, the same REPOS as the agent worker's, and sends
-  # revise-pull-request jobs to the agent queue, which it reads from SQS_QUEUE_URL. It keeps each pull request's sync
-  # record under pulls/<PROJECT>/ in the context bucket. It gets the GitHub App's credentials and never reaches Jira,
-  # so it gets no other secret.
-  scan_pull_requests_cron_env = {
-    for key, project in local.projects : key => merge(local.common_env, local.agent_queue_env[key], {
-      CRON_JOB_TYPE          = "scan-pull-requests"
-      PROJECT                = key
-      REPOS                  = jsonencode(project.repos)
-      IGNORE_COMMENTS_BEFORE = var.ignore_comments_before
-      QUIET_PERIOD           = var.quiet_period
-    })
-  }
-
   # The review intake's name: the deployment's tasks have no project key, so it is the project prefix's sal alone.
   intake_name = trimsuffix(format(local.project_name_format, ""), "-")
 
   # The review intake (cron.tf) routes each pull request to the first project, in var.projects' order, whose repos list
-  # its repository, and sends to that project's agent queue. It keeps its records under intake/ in the context bucket.
+  # its repository, and sends to that project's agent queue; a revision of SAL's own pull request goes to its ticket's
+  # project. It keeps its records under intake/ in the context bucket, and SAL's pull requests' sync records under
+  # pulls/<KEY>/.
   #
   # - REVIEW_PROJECTS: JSON array, in var.projects' order, of {key, agentQueueUrl, repos: [url]}.
+  # - IGNORE_COMMENTS_BEFORE and QUIET_PERIOD: when a revision may start (variables.tf).
   review_intake_cron_env = merge(local.common_env, {
-    CRON_JOB_TYPE = "review-intake"
+    CRON_JOB_TYPE          = "review-intake"
+    IGNORE_COMMENTS_BEFORE = var.ignore_comments_before
+    QUIET_PERIOD           = var.quiet_period
     REVIEW_PROJECTS = jsonencode([
       for project in var.projects : {
         key           = project.key

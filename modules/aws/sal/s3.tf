@@ -7,8 +7,8 @@ module "label_context_bucket" {
 }
 
 # Holds each ticket's assessment (the content it was made from and the answer), its attachments, its agent session, and
-# the ticket worker's watermark state, under jira/, the scan-pull-requests cron's pull request sync records, under
-# pulls/, and its record of each pull request it saw merged, under merges/, the agent worker's record of each agent
+# the ticket worker's watermark state, under jira/, the review intake's records, under intake/, its sync records of
+# SAL's pull requests, under pulls/, and its record of each pull request it saw merged, under merges/, the agent worker's record of each agent
 # run, under runs/, and of each pull request review, under reviews/, and the API's record of each action an operator
 # asked for, under actions/. Public access is fully blocked and encryption is SSE-S3 (AES256) via the module defaults.
 module "context_bucket" {
@@ -26,9 +26,8 @@ module "context_bucket" {
     {
       id = "glacier-ir-then-expire"
 
-      # Tickets only. A pull request's sync record must live as long as the pull request stays open, and the
-      # scan-pull-requests cron deletes the records it no longer needs: an expired record would make it see an open
-      # pull request for the first time again.
+      # Tickets only. A pull request's sync record must live as long as the pull request can be reopened: an expired
+      # record would make the review intake see the pull request for the first time again and lose its mark.
       prefix = "jira/"
 
       # S3 skips transitioning objects under 128 KB by default, so mostly attachments move.
