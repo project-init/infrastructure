@@ -42,6 +42,16 @@ output "api_prelive_target_group_arn" {
   description = "The ARN for the target group managing the Prelive API service."
 }
 
+output "path_route_target_group_arns" {
+  value = {
+    for k, _ in var.path_routes : k => {
+      live    = aws_lb_target_group.route[k].arn
+      prelive = aws_lb_target_group.route_prelive[k].arn
+    }
+  }
+  description = "The live and prelive target group ARNs of each path route, keyed by route name."
+}
+
 ########################################################################################################################
 ### WAF
 ########################################################################################################################
