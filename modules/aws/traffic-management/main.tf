@@ -58,7 +58,7 @@ resource "aws_lb_listener" "https" {
   load_balancer_arn = aws_alb.internal_load_balancer.arn
   port              = "443"
   protocol          = "HTTPS"
-  ssl_policy        = "ELBSecurityPolicy-2016-08"
+  ssl_policy        = var.ssl_policy
   certificate_arn   = var.acm_certificate_arn
 
   default_action {
@@ -71,7 +71,7 @@ resource "aws_lb_listener" "https_prelive" {
   load_balancer_arn = aws_alb.internal_load_balancer.arn
   port              = "9001"
   protocol          = "HTTPS"
-  ssl_policy        = "ELBSecurityPolicy-2016-08"
+  ssl_policy        = var.ssl_policy
   certificate_arn   = var.acm_certificate_arn
 
   default_action {
