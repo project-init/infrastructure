@@ -20,11 +20,12 @@ Check our [Examples](examples) for full usage information.
 
 ## Inputs
 
-| Name                                                                | Description                                                                                                                      | Type          | Default | Required |
-| ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ------------- | ------- | :------: |
-| <a name="input_environment"></a> [environment](#input_environment)  | The environment the secret will exist in.                                                                                        | `string`      | n/a     |   yes    |
-| <a name="input_secret_map"></a> [secret\_map](#input_secret_map)    | The initial key value pairs to put in the secret. These should only serve as placeholders, not the actual values held long term. | `map(string)` | `{}`    |    no    |
-| <a name="input_secret_name"></a> [secret\_name](#input_secret_name) | The common use name of the secret.                                                                                               | `string`      | n/a     |   yes    |
+| Name                                                                                                      | Description                                                                                                                      | Type          | Default | Required |
+| --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ------------- | ------- | :------: |
+| <a name="input_environment"></a> [environment](#input_environment)                                        | The environment the secret will exist in.                                                                                        | `string`      | n/a     |   yes    |
+| <a name="input_recovery_window_in_days"></a> [recovery\_window\_in\_days](#input_recovery_window_in_days) | How many days Secrets Manager can restore the secret after it is deleted, from 7 to 30.                                          | `number`      | `7`     |    no    |
+| <a name="input_secret_map"></a> [secret\_map](#input_secret_map)                                          | The initial key value pairs to put in the secret. These should only serve as placeholders, not the actual values held long term. | `map(string)` | `{}`    |    no    |
+| <a name="input_secret_name"></a> [secret\_name](#input_secret_name)                                       | The common use name of the secret.                                                                                               | `string`      | n/a     |   yes    |
 
 ## Outputs
 

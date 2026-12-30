@@ -1,0 +1,63 @@
+mock_provider "aws" {
+  mock_data "aws_region" {
+    defaults = { region = "us-east-2" }
+  }
+  mock_data "aws_iam_policy_document" {
+    defaults = { json = "{}" }
+  }
+  mock_data "aws_ecs_task_definition" {
+    defaults = { revision = 1 }
+  }
+  mock_resource "aws_iam_role" {
+    defaults = { arn = "arn:aws:iam::123456789012:role/mock" }
+  }
+  mock_resource "aws_iam_policy" {
+    defaults = { arn = "arn:aws:iam::123456789012:policy/mock" }
+  }
+  mock_resource "aws_kms_key" {
+    defaults = { arn = "arn:aws:kms:us-east-2:123456789012:key/12345678-1234-1234-1234-123456789012" }
+  }
+  mock_resource "aws_ecs_task_definition" {
+    defaults = { revision = 1 }
+  }
+}
+
+variables {
+  environment          = "test"
+  service_name         = "example"
+  ecs_cluster_arn      = "arn:aws:ecs:us-east-2:123456789012:cluster/example"
+  ecs_cluster_name     = "example"
+  subnets              = ["subnet-12345678"]
+  security_groups      = []
+  image                = "example:latest"
+  api_target_group_arn = "arn:aws:elasticloadbalancing:us-east-2:123456789012:targetgroup/example/1234567890abcdef"
+  vpc_id               = "vpc-12345678"
+  lb_security_group_id = "sg-12345678"
+  sidecars             = [{ name = "sidecar", image = "sidecar:latest" }]
+}
+
+run "every_container_logs_to_the_providers_region" {
+  assert {
+    condition = alltrue([
+      for c in jsondecode(aws_ecs_task_definition.aws-ecs-task.container_definitions) :
+      c.logConfiguration.options["awslogs-region"] == "us-east-2"
+    ])
+    error_message = "Every container's log driver must write to the provider's region."
+  }
+
+  assert {
+    condition     = contains(flatten([for s in data.aws_iam_policy_document.log-group.statement : [for p in s.principals : p.identifiers]]), "logs.us-east-2.amazonaws.com")
+    error_message = "The log group's key must admit CloudWatch Logs in the provider's region."
+  }
+}
+
+run "log_retention_is_configurable" {
+  variables {
+    log_retention_days = 14
+  }
+
+  assert {
+    condition     = aws_cloudwatch_log_group.log-group.retention_in_days == 14
+    error_message = "The log group must use log_retention_days."
+  }
+}

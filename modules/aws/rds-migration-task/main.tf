@@ -1,3 +1,5 @@
+data "aws_region" "current" {}
+
 locals {
   cpu    = var.use_ec2 ? 128 : 256
   memory = var.use_ec2 ? 128 : 512
@@ -24,15 +26,12 @@ data "aws_iam_policy_document" "migrator_assume_role_policy" {
   }
 }
 
+// The channels ECS Exec opens into the task. Starting a session is the caller's permission, not the task's.
 data "aws_iam_policy_document" "migrator_exec_policy" {
   version = "2012-10-17"
   statement {
     effect = "Allow"
     actions = [
-      "ssm:StartSession",
-      "ssm:DescribeSessions",
-      "ssm:TerminateSession",
-      "ecs:ExecuteCommand",
       "ssmmessages:CreateControlChannel",
       "ssmmessages:CreateDataChannel",
       "ssmmessages:OpenControlChannel",
@@ -45,7 +44,7 @@ data "aws_iam_policy_document" "migrator_exec_policy" {
 }
 
 resource "aws_iam_policy" "migrator_exec_policy" {
-  name   = "migrator-ecs-exec-policy"
+  name   = "${var.service_name}-migrator-ecs-exec-policy"
   policy = data.aws_iam_policy_document.migrator_exec_policy.json
 }
 
@@ -112,12 +111,12 @@ resource "aws_ecs_task_definition" "migration" {
           logDriver = "awslogs"
           options = {
             "awslogs-group"         = aws_cloudwatch_log_group.migration_logs.name
-            "awslogs-region"        = "us-east-1"
+            "awslogs-region"        = data.aws_region.current.region
             "awslogs-stream-prefix" = "ecs"
           }
         }
 
-        environment = [
+        environment = concat([
           {
             name  = "HOST"
             value = var.rds.endpoint
@@ -142,7 +141,7 @@ resource "aws_ecs_task_definition" "migration" {
             name  = "SSL_MODE"
             value = "require"
           }
-        ]
+        ], var.environment_variables)
 
         cpu    = local.cpu
         memory = local.memory
@@ -172,7 +171,7 @@ resource "aws_ecs_task_definition" "migration" {
 
 resource "aws_cloudwatch_log_group" "migration_logs" {
   name              = "/ecs/${var.service_name}-migration"
-  retention_in_days = 7
+  retention_in_days = var.log_retention_days
 
   tags = {
     Environment = var.environment

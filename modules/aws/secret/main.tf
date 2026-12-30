@@ -3,7 +3,7 @@ data "aws_caller_identity" "current" {}
 resource "aws_secretsmanager_secret" "secret" {
   name                    = "${var.secret_name}-${var.environment}"
   description             = "Secret for ${var.secret_name} application in ${var.environment}."
-  recovery_window_in_days = 7
+  recovery_window_in_days = var.recovery_window_in_days
   kms_key_id              = aws_kms_key.secret.arn
 }
 

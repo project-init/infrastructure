@@ -157,6 +157,7 @@ module "rds_cluster_aurora_postgres" {
   cluster_parameters                  = var.cluster_parameters
   instance_parameters                 = var.instance_parameters
 
+  retention_period                = var.retention_period
   enabled_cloudwatch_logs_exports = var.enabled_cloudwatch_logs_exports
   instance_identifier_suffix      = var.instance_identifier_suffix
 }

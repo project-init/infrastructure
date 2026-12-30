@@ -39,6 +39,23 @@ variable "image" {
   description = "The docker image to use for the container."
 }
 
+variable "environment_variables" {
+  type = list(object({
+    name  = string
+    value = string
+  }))
+  default     = []
+  nullable    = false
+  description = "Extra environment variables for the migration container, for an image that doesn't read the ones this module sets (HOST, PORT, DATABASE, USER, GENERATE_RDS_TOKEN, and SSL_MODE)."
+}
+
+variable "log_retention_days" {
+  type        = number
+  default     = 7
+  nullable    = false
+  description = "How many days CloudWatch keeps the migration's logs."
+}
+
 variable "rds" {
   type = object({
     endpoint = string

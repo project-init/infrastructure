@@ -29,7 +29,7 @@ data "aws_iam_policy_document" "log-group" {
 
     principals {
       type        = "Service"
-      identifiers = ["logs.us-east-1.amazonaws.com"]
+      identifiers = ["logs.${data.aws_region.current.region}.amazonaws.com"]
     }
 
     actions = [
@@ -47,7 +47,7 @@ data "aws_iam_policy_document" "log-group" {
     condition {
       test     = "ForAnyValue:ArnEquals"
       variable = "kms:EncryptionContext:aws:logs:arn"
-      values   = ["arn:aws:logs:us-east-1:${data.aws_caller_identity.current.account_id}:log-group:${local.log_group_name}"]
+      values   = ["arn:aws:logs:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:log-group:${local.log_group_name}"]
     }
   }
 }
@@ -61,7 +61,7 @@ resource "aws_cloudwatch_log_group" "log-group" {
   name = local.log_group_name
 
   kms_key_id        = aws_kms_key.log-group.arn
-  retention_in_days = 7
+  retention_in_days = var.log_retention_days
   log_group_class   = "STANDARD"
 
   tags = {

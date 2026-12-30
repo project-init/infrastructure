@@ -105,6 +105,13 @@ variable "log_add_source" {
   description = "Default value for LOG_ADD_SOURCE."
 }
 
+variable "log_retention_days" {
+  type        = number
+  default     = 7
+  nullable    = false
+  description = "How many days CloudWatch keeps the service's logs."
+}
+
 variable "secrets" {
   type = list(object({
     name      = string
