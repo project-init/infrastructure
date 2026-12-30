@@ -36,6 +36,13 @@ variable "enabled_cloudwatch_logs_exports" {
   default     = []
 }
 
+variable "retention_period" {
+  type        = number
+  default     = 5
+  nullable    = false
+  description = "How many days Aurora keeps automated backups, from 1 to 35."
+}
+
 variable "instance_type" {
   type        = string
   default     = "db.serverless"

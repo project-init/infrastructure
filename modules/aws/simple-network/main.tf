@@ -30,4 +30,5 @@ module "subnets" {
   availability_zones      = var.availability_zones
   public_subnets_enabled  = true
   private_subnets_enabled = true
+  max_nats                = var.max_nats
 }

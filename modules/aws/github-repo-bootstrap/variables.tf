@@ -51,6 +51,17 @@ variable "aws_account_ids_and_policies" {
   description = "The AWS Account IDs to give access to with the given policy."
 }
 
+variable "github_environments" {
+  type        = list(string)
+  default     = null
+  description = "The GitHub environments whose jobs may assume the role. Leave null to trust every branch, tag, pull request, and environment of the repo. An environment protects nothing until its own rules limit who may deploy to it."
+
+  validation {
+    condition     = var.github_environments == null ? true : length(var.github_environments) > 0 && alltrue([for e in var.github_environments : can(regex("^[A-Za-z0-9_-]+$", e))])
+    error_message = "github_environments must name at least one environment, or be null. Names take letters, digits, hyphens, and underscores."
+  }
+}
+
 ########################################################################################################################
 ### Ruleset
 ########################################################################################################################

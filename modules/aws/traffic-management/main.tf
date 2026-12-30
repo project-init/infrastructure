@@ -1,7 +1,8 @@
 locals {
   secure_token    = var.secure_token == "" ? data.aws_ssm_parameter.secure_token[0].value : var.secure_token
   api_domain_name = "${var.api_prefix}.${var.domain}"
-  origin_name     = "internal-alb-vpc-origin"
+  name            = coalesce(var.name_prefix, var.environment)
+  origin_name     = var.name_prefix == null ? "internal-alb-vpc-origin" : "${var.name_prefix}-internal-alb-vpc-origin"
 
   # Route priorities sit below the default rules' 10. Explicit priorities are kept; routes without one fill the free
   # slots in key order.
@@ -19,11 +20,11 @@ locals {
 
 data "aws_ssm_parameter" "secure_token" {
   count = var.secure_token == "" ? 1 : 0
-  name  = "/${var.environment}/internal-alb/secure-token"
+  name  = "/${local.name}/internal-alb/secure-token"
 }
 
 resource "aws_ssm_parameter" "secure_token" {
-  name  = "/${var.environment}/internal-alb/secure-token"
+  name  = "/${local.name}/internal-alb/secure-token"
   type  = "SecureString"
   value = var.secure_token
 
@@ -35,7 +36,7 @@ resource "aws_ssm_parameter" "secure_token" {
 }
 
 resource "aws_alb" "internal_load_balancer" {
-  name                       = "${var.environment}-internal-alb"
+  name                       = "${local.name}-internal-alb"
   internal                   = true
   load_balancer_type         = "application"
   subnets                    = var.private_subnet_ids
@@ -43,7 +44,7 @@ resource "aws_alb" "internal_load_balancer" {
   enable_deletion_protection = true
 
   tags = {
-    Name = "${var.environment}-internal-alb"
+    Name = "${local.name}-internal-alb"
   }
 }
 
@@ -71,8 +72,17 @@ resource "aws_lb_listener" "https" {
   certificate_arn   = var.acm_certificate_arn
 
   default_action {
-    type             = "forward"
-    target_group_arn = aws_lb_target_group.api.arn
+    type             = var.cloudfront_only ? "fixed-response" : "forward"
+    target_group_arn = var.cloudfront_only ? null : aws_lb_target_group.api.arn
+
+    dynamic "fixed_response" {
+      for_each = var.cloudfront_only ? [1] : []
+      content {
+        content_type = "text/plain"
+        message_body = "Forbidden"
+        status_code  = "403"
+      }
+    }
   }
 }
 
@@ -90,7 +100,7 @@ resource "aws_lb_listener" "https_prelive" {
 }
 
 resource "aws_lb_target_group" "api" {
-  name             = "public-api-${var.environment}-tg"
+  name             = "public-api-${local.name}-tg"
   target_type      = "ip"
   port             = 80
   protocol         = "HTTP"
@@ -109,7 +119,7 @@ resource "aws_lb_target_group" "api" {
 }
 
 resource "aws_lb_target_group" "api_prelive" {
-  name             = "public-api-${var.environment}-prelive-tg"
+  name             = "public-api-${local.name}-prelive-tg"
   target_type      = "ip"
   port             = 80
   protocol         = "HTTP"
@@ -150,6 +160,32 @@ resource "aws_lb_listener_rule" "api" {
   }
 }
 
+# A rule for each host, since AWS limits how many values one rule may match.
+resource "aws_lb_listener_rule" "additional_host" {
+  for_each = toset(var.additional_hosts)
+
+  listener_arn = aws_lb_listener.https.arn
+  priority     = 11 + index(var.additional_hosts, each.value)
+
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.api.arn
+  }
+
+  condition {
+    http_header {
+      http_header_name = "X-Allow"
+      values           = [local.secure_token]
+    }
+  }
+
+  condition {
+    host_header {
+      values = [each.value]
+    }
+  }
+}
+
 resource "aws_lb_listener_rule" "api_prelive" {
   listener_arn = aws_lb_listener.https_prelive.arn
   priority     = 10
@@ -169,7 +205,7 @@ resource "aws_lb_listener_rule" "api_prelive" {
 resource "aws_lb_target_group" "route" {
   for_each = var.path_routes
 
-  name             = "${each.key}-${var.environment}-tg"
+  name             = "${each.key}-${local.name}-tg"
   target_type      = "ip"
   port             = 80
   protocol         = "HTTP"
@@ -188,7 +224,7 @@ resource "aws_lb_target_group" "route" {
 
   lifecycle {
     precondition {
-      condition     = length("${each.key}-${var.environment}-prelive-tg") <= 32
+      condition     = length("${each.key}-${local.name}-prelive-tg") <= 32
       error_message = "The route name and environment make a target group name over 32 characters."
     }
   }
@@ -197,7 +233,7 @@ resource "aws_lb_target_group" "route" {
 resource "aws_lb_target_group" "route_prelive" {
   for_each = var.path_routes
 
-  name             = "${each.key}-${var.environment}-prelive-tg"
+  name             = "${each.key}-${local.name}-prelive-tg"
   target_type      = "ip"
   port             = 80
   protocol         = "HTTP"
@@ -270,18 +306,20 @@ resource "aws_lb_listener_rule" "route_prelive" {
   }
 }
 
-# The security group allows all traffic across the vpc, and traffic from the cloudfront distribution.
+# The security group allows traffic from CloudFront and, unless cloudfront_only is set, from across the VPC.
 resource "aws_security_group" "internal_load_balancer" {
-  name        = "${var.environment}-internal-alb-sg"
-  description = "Allow inbound and outbound traffic to/from the ${var.environment} internal ALB."
+  name        = "${local.name}-internal-alb-sg"
+  description = "Allow inbound and outbound traffic to/from the ${local.name} internal ALB."
   vpc_id      = var.vpc_id
 
   tags = {
-    Name = "${var.environment}-internal-alb-sg"
+    Name = "${local.name}-internal-alb-sg"
   }
 }
 
 resource "aws_security_group_rule" "internal_load_balancer_http_ingress" {
+  count = var.cloudfront_only ? 0 : 1
+
   type              = "ingress"
   from_port         = 80
   to_port           = 80
@@ -291,6 +329,8 @@ resource "aws_security_group_rule" "internal_load_balancer_http_ingress" {
 }
 
 resource "aws_security_group_rule" "internal_load_balancer_https_ingress" {
+  count = var.cloudfront_only ? 0 : 1
+
   type              = "ingress"
   from_port         = 443
   to_port           = 443
@@ -300,6 +340,8 @@ resource "aws_security_group_rule" "internal_load_balancer_https_ingress" {
 }
 
 resource "aws_security_group_rule" "internal_load_balancer_https_prelive_ingress" {
+  count = var.cloudfront_only ? 0 : 1
+
   type              = "ingress"
   from_port         = 9001
   to_port           = 9001
@@ -409,8 +451,9 @@ resource "aws_cloudfront_distribution" "alb_distribution" {
   }
 
   viewer_certificate {
-    acm_certificate_arn = var.acm_certificate_arn
-    ssl_support_method  = "sni-only"
+    acm_certificate_arn      = coalesce(var.cloudfront_certificate_arn, var.acm_certificate_arn)
+    ssl_support_method       = "sni-only"
+    minimum_protocol_version = "TLSv1.2_2021"
   }
 }
 
@@ -436,8 +479,9 @@ resource "aws_route53_record" "domain" {
 ########################################################################################################################
 
 resource "aws_wafv2_web_acl" "waf" {
-  name        = "waf-${var.environment}"
-  description = "WAF for ${var.environment} Cloudfront"
+  region      = "us-east-1" # AWS keeps CLOUDFRONT-scoped web ACLs only here.
+  name        = "waf-${local.name}"
+  description = "WAF for ${local.name} Cloudfront"
   scope       = "CLOUDFRONT"
 
   default_action {
@@ -468,7 +512,7 @@ resource "aws_wafv2_web_acl" "waf" {
       }
     }
     visibility_config {
-      cloudwatch_metrics_enabled = false
+      cloudwatch_metrics_enabled = var.waf_metrics_enabled
       metric_name                = "AWS-AWSManagedRulesCommonRuleSet"
       sampled_requests_enabled   = false
     }
@@ -489,7 +533,7 @@ resource "aws_wafv2_web_acl" "waf" {
       }
     }
     visibility_config {
-      cloudwatch_metrics_enabled = false
+      cloudwatch_metrics_enabled = var.waf_metrics_enabled
       metric_name                = "AWS-AWSManagedRulesAmazonIpReputationList"
       sampled_requests_enabled   = false
     }
@@ -510,7 +554,7 @@ resource "aws_wafv2_web_acl" "waf" {
       }
     }
     visibility_config {
-      cloudwatch_metrics_enabled = false
+      cloudwatch_metrics_enabled = var.waf_metrics_enabled
       metric_name                = "AWS-AWSManagedRulesSQLiRuleSet"
       sampled_requests_enabled   = false
     }
@@ -535,7 +579,7 @@ resource "aws_wafv2_web_acl" "waf" {
       }
 
       visibility_config {
-        cloudwatch_metrics_enabled = false
+        cloudwatch_metrics_enabled = var.waf_metrics_enabled
         metric_name                = "AWS-AWSManagedRulesAnonymousIpList"
         sampled_requests_enabled   = false
       }
@@ -558,14 +602,14 @@ resource "aws_wafv2_web_acl" "waf" {
     }
 
     visibility_config {
-      cloudwatch_metrics_enabled = false
+      cloudwatch_metrics_enabled = var.waf_metrics_enabled
       metric_name                = "IPRateLimit"
       sampled_requests_enabled   = false
     }
   }
 
   visibility_config {
-    cloudwatch_metrics_enabled = false
+    cloudwatch_metrics_enabled = var.waf_metrics_enabled
     metric_name                = "WAF-Metrics"
     sampled_requests_enabled   = false
   }

@@ -17,3 +17,15 @@ variable "secret_map" {
   nullable    = false
   description = "The initial key value pairs to put in the secret. These should only serve as placeholders, not the actual values held long term."
 }
+
+variable "recovery_window_in_days" {
+  type        = number
+  default     = 7
+  nullable    = false
+  description = "How many days Secrets Manager can restore the secret after it is deleted, from 7 to 30."
+
+  validation {
+    condition     = var.recovery_window_in_days >= 7 && var.recovery_window_in_days <= 30
+    error_message = "recovery_window_in_days must be from 7 to 30."
+  }
+}

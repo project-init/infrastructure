@@ -20,7 +20,7 @@ locals {
       logDriver = "awslogs"
       options = {
         "awslogs-group"         = aws_cloudwatch_log_group.log-group.id
-        "awslogs-region"        = "us-east-1"
+        "awslogs-region"        = data.aws_region.current.region
         "awslogs-stream-prefix" = "${var.service_name}-${var.environment}"
       }
     }
@@ -49,7 +49,7 @@ locals {
       logDriver = "awslogs"
       options = {
         "awslogs-group"         = aws_cloudwatch_log_group.log-group.id
-        "awslogs-region"        = "us-east-1"
+        "awslogs-region"        = data.aws_region.current.region
         "awslogs-stream-prefix" = "${s.name}-${var.environment}"
       }
     }

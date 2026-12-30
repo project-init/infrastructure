@@ -13,3 +13,9 @@ variable "availability_zones" {
   type        = list(string)
   description = "List of availability zones for the VPC"
 }
+
+variable "max_nats" {
+  type        = number
+  default     = null
+  description = "The most NAT gateways to create. Leave null for one in each availability zone; 1 costs less, but every private subnet loses outbound traffic if that zone fails."
+}

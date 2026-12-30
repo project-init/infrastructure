@@ -8,6 +8,12 @@ variable "environment" {
   description = "The environment name being deployed to."
 }
 
+variable "name_prefix" {
+  type        = string
+  default     = null
+  description = "Names every resource and the secure token's SSM path in place of environment. Set it to the application's name when several applications share an account; changing it later replaces the load balancer."
+}
+
 ########################################################################################################################
 ### Internal Load Balancer
 ########################################################################################################################
@@ -51,6 +57,26 @@ variable "acm_certificate_arn" {
   description = "The ACM Cert ARN for the main domain."
 }
 
+variable "cloudfront_certificate_arn" {
+  type        = string
+  default     = null
+  description = "The ACM certificate CloudFront serves, which must be in us-east-1. Defaults to acm_certificate_arn, so set it when the load balancer runs in another region."
+}
+
+variable "additional_hosts" {
+  type        = list(string)
+  default     = []
+  nullable    = false
+  description = "More hosts the load balancer sends to the API, such as a web app whose own CloudFront distribution passes some paths here. acm_certificate_arn must cover them. path_routes match the API host alone."
+}
+
+variable "cloudfront_only" {
+  type        = bool
+  default     = false
+  nullable    = false
+  description = "Whether the load balancer refuses every request that lacks CloudFront's secure token and closes its ports to the rest of the VPC, the prelive port included. Set it when other applications share the VPC."
+}
+
 variable "ssl_policy" {
   type        = string
   default     = "ELBSecurityPolicy-TLS13-1-2-2021-06"
@@ -86,6 +112,13 @@ variable "block_anonymous_ips" {
   default     = true
   nullable    = false
   description = "Whether to block VPN and hosting-provider traffic with the AWS anonymous IP rule group (AWSManagedRulesAnonymousIpList). false removes that rule."
+}
+
+variable "waf_metrics_enabled" {
+  type        = bool
+  default     = false
+  nullable    = false
+  description = "Whether the WAF sends CloudWatch a count of what each rule blocks."
 }
 
 variable "ip_rate_limit" {

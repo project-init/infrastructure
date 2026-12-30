@@ -6,10 +6,13 @@ locals {
   // GitHub currently emits the ID-qualified subject format, while older tokens
   // use the name-only format. Keep both during the transition so existing
   // consumers and repositories with either token shape continue to work.
-  github_oidc_subjects = [
-    "repo:${var.organization}/${var.repo}:*",
-    "repo:${var.organization}@*/${var.repo}@*:*",
-  ]
+  github_oidc_scopes = var.github_environments == null ? ["*"] : [for e in var.github_environments : "environment:${e}"]
+  github_oidc_subjects = flatten([
+    for scope in local.github_oidc_scopes : [
+      "repo:${var.organization}/${var.repo}:${scope}",
+      "repo:${var.organization}@*/${var.repo}@*:${scope}",
+    ]
+  ])
 }
 
 data "aws_iam_openid_connect_provider" "github_oidc_production_environment_provider" {

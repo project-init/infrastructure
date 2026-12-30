@@ -34,6 +34,7 @@ output "internal_lb_https_prelive_listener_arn" {
 
 output "api_target_group_arn" {
   value       = aws_lb_target_group.api.arn
+  depends_on  = [aws_lb_listener.https, aws_lb_listener_rule.api] # ECS refuses a target group that no load balancer uses yet.
   description = "The ARN for the target group managing the API service."
 }
 
@@ -59,4 +60,13 @@ output "path_route_target_group_arns" {
 output "wafv2_web_acl_arn" {
   value       = aws_wafv2_web_acl.waf.arn
   description = "The ARN of the WAF."
+}
+
+########################################################################################################################
+### Cloudfront
+########################################################################################################################
+
+output "vpc_origin_id" {
+  value       = aws_cloudfront_vpc_origin.alb.id
+  description = "The ID of the CloudFront VPC origin for the internal load balancer, for another distribution to send requests to."
 }
