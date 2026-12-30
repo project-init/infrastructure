@@ -403,25 +403,29 @@ resource "aws_wafv2_web_acl" "waf" {
     }
   }
 
-  rule {
-    name     = "AWS-AWSManagedRulesAnonymousIpList"
-    priority = 3
+  dynamic "rule" {
+    for_each = var.block_anonymous_ips ? [1] : []
 
-    override_action {
-      none {}
-    }
+    content {
+      name     = "AWS-AWSManagedRulesAnonymousIpList"
+      priority = 3
 
-    statement {
-      managed_rule_group_statement {
-        name        = "AWSManagedRulesAnonymousIpList"
-        vendor_name = "AWS"
+      override_action {
+        none {}
       }
-    }
 
-    visibility_config {
-      cloudwatch_metrics_enabled = false
-      metric_name                = "AWS-AWSManagedRulesAnonymousIpList"
-      sampled_requests_enabled   = false
+      statement {
+        managed_rule_group_statement {
+          name        = "AWSManagedRulesAnonymousIpList"
+          vendor_name = "AWS"
+        }
+      }
+
+      visibility_config {
+        cloudwatch_metrics_enabled = false
+        metric_name                = "AWS-AWSManagedRulesAnonymousIpList"
+        sampled_requests_enabled   = false
+      }
     }
   }
 
