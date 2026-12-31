@@ -61,3 +61,21 @@ run "log_retention_is_configurable" {
     error_message = "The log group must use log_retention_days."
   }
 }
+
+run "deployment_circuit_breaker_is_absent_by_default" {
+  assert {
+    condition     = length(aws_ecs_service.aws-ecs-service.deployment_circuit_breaker) == 0
+    error_message = "The service must set no deployment circuit breaker when deployment_circuit_breaker is left at its default."
+  }
+}
+
+run "deployment_circuit_breaker_rolls_back_when_enabled" {
+  variables {
+    deployment_circuit_breaker = true
+  }
+
+  assert {
+    condition     = [for b in aws_ecs_service.aws-ecs-service.deployment_circuit_breaker : b.enable && b.rollback] == [true]
+    error_message = "The service must enable the deployment circuit breaker with rollback when deployment_circuit_breaker is true."
+  }
+}
