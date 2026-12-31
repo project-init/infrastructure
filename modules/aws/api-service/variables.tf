@@ -69,6 +69,13 @@ variable "force_new_deployment" {
   description = "Whether to force a new deployment when updating the ecs service."
 }
 
+variable "deployment_circuit_breaker" {
+  type        = bool
+  default     = false
+  nullable    = false
+  description = "Whether ECS stops a deployment whose tasks keep failing to start or turn healthy, and rolls back to the last completed deployment. After a rollback, the next plan moves the service back to the newest task definition revision, so applying it without a fix deploys the failed revision again."
+}
+
 variable "health_check_grace_period_seconds" {
   type        = number
   default     = null

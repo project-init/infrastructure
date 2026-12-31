@@ -111,6 +111,14 @@ resource "aws_ecs_service" "aws-ecs-service" {
     }
   }
 
+  dynamic "deployment_circuit_breaker" {
+    for_each = var.deployment_circuit_breaker ? [1] : []
+    content {
+      enable   = true
+      rollback = true
+    }
+  }
+
   network_configuration {
     subnets          = var.subnets
     assign_public_ip = false
