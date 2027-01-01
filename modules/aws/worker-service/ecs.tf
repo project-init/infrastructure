@@ -146,6 +146,14 @@ resource "aws_ecs_service" "worker" {
   // run than desired_count. Otherwise the service keeps its setting.
   availability_zone_rebalancing = var.deployment_maximum_percent <= 100 ? "DISABLED" : null
 
+  dynamic "deployment_circuit_breaker" {
+    for_each = var.deployment_circuit_breaker ? [1] : []
+    content {
+      enable   = true
+      rollback = true
+    }
+  }
+
   dynamic "capacity_provider_strategy" {
     for_each = var.capacity_providers
     content {

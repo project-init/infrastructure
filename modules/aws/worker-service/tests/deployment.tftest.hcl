@@ -18,7 +18,7 @@ mock_provider "aws" {
 
   mock_data "aws_region" {
     defaults = {
-      region = "us-east-1"
+      region = "us-east-2"
     }
   }
 
@@ -42,14 +42,14 @@ mock_provider "aws" {
 
   mock_resource "aws_kms_key" {
     defaults = {
-      arn = "arn:aws:kms:us-east-1:123456789012:key/12345678-1234-1234-1234-123456789012"
+      arn = "arn:aws:kms:us-east-2:123456789012:key/12345678-1234-1234-1234-123456789012"
     }
   }
 }
 
 variables {
   environment      = "test"
-  ecs_cluster_arn  = "arn:aws:ecs:us-east-1:123456789012:cluster/test"
+  ecs_cluster_arn  = "arn:aws:ecs:us-east-2:123456789012:cluster/test"
   ecs_cluster_name = "test"
   worker_name      = "worker"
   service_name     = "service"
@@ -105,4 +105,53 @@ run "rejects_a_maximum_percent_below_100" {
   }
 
   expect_failures = [var.deployment_maximum_percent]
+}
+
+run "logs_in_the_providers_region" {
+  command = plan
+
+  assert {
+    condition     = contains(flatten([for s in data.aws_iam_policy_document.log-group.statement : [for p in s.principals : p.identifiers]]), "logs.us-east-2.amazonaws.com")
+    error_message = "The log group's key must admit CloudWatch Logs in the provider's region."
+  }
+
+  assert {
+    condition     = alltrue(flatten([for s in data.aws_iam_policy_document.log-group.statement : [for c in s.condition : [for v in c.values : startswith(v, "arn:aws:logs:us-east-2:")]]]))
+    error_message = "The log group's key must name the log group in the provider's region."
+  }
+}
+
+run "log_retention_is_configurable" {
+  command = plan
+
+  variables {
+    log_retention_days = 14
+  }
+
+  assert {
+    condition     = aws_cloudwatch_log_group.log-group.retention_in_days == 14
+    error_message = "The log group must use log_retention_days."
+  }
+}
+
+run "deployment_circuit_breaker_is_absent_by_default" {
+  command = plan
+
+  assert {
+    condition     = length(aws_ecs_service.worker.deployment_circuit_breaker) == 0
+    error_message = "The service must set no deployment circuit breaker when deployment_circuit_breaker is left at its default."
+  }
+}
+
+run "deployment_circuit_breaker_rolls_back_when_enabled" {
+  command = plan
+
+  variables {
+    deployment_circuit_breaker = true
+  }
+
+  assert {
+    condition     = [for b in aws_ecs_service.worker.deployment_circuit_breaker : b.enable && b.rollback] == [true]
+    error_message = "The service must enable the deployment circuit breaker with rollback when deployment_circuit_breaker is true."
+  }
 }
