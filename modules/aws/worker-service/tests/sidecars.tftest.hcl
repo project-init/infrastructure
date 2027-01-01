@@ -91,6 +91,8 @@ run "sidecar_shares_volumes_and_the_main_container_waits_for_it" {
       image       = "example/collector:test"
       command     = ["--config=/etc/collector.yaml"]
       environment = [{ name = "LOG_LEVEL", value = "info" }]
+      restart     = true
+      secrets     = [{ name = "API_TOKEN", valueFrom = "arn:aws:ssm:us-east-1:123456789012:parameter/collector/api-token" }]
       mount_points = [
         { source_volume = "shared", container_path = "/shared" },
         { source_volume = "cache", container_path = "/var/cache/collector" },
@@ -131,6 +133,18 @@ run "sidecar_shares_volumes_and_the_main_container_waits_for_it" {
       { name = "LOG_LEVEL", value = "info" },
     ]
     error_message = "The sidecar must carry its command and environment."
+  }
+
+  assert {
+    condition = jsondecode(aws_ecs_task_definition.worker.container_definitions)[1].secrets == [
+      { name = "API_TOKEN", valueFrom = "arn:aws:ssm:us-east-1:123456789012:parameter/collector/api-token" },
+    ]
+    error_message = "The sidecar must carry its secrets."
+  }
+
+  assert {
+    condition     = jsondecode(aws_ecs_task_definition.worker.container_definitions)[1].restartPolicy == { enabled = true, restartAttemptPeriod = 300 }
+    error_message = "ECS must restart the sidecar, with the attempt period spelled out."
   }
 
   assert {
@@ -179,7 +193,7 @@ run "plain_sidecar_sends_no_optional_keys" {
   }
 
   assert {
-    condition     = length(setintersection(keys(jsondecode(aws_ecs_task_definition.worker.container_definitions)[1]), ["privileged", "command", "cpu", "memory", "mountPoints", "healthCheck"])) == 0
+    condition     = length(setintersection(keys(jsondecode(aws_ecs_task_definition.worker.container_definitions)[1]), ["privileged", "restartPolicy", "command", "secrets", "cpu", "memory", "mountPoints", "healthCheck"])) == 0
     error_message = "A sidecar must send only the settings it was given."
   }
 }

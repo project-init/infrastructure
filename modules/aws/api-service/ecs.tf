@@ -9,51 +9,64 @@ locals {
     { name : "LOG_ADD_SOURCE", value : tostring(var.log_add_source) }
   ])
 
-  main_container = {
-    name        = "main"
-    image       = var.image
-    entryPoint  = []
-    environment = local.task_env_variables
-    secrets     = var.secrets
-    essential   = true
-    logConfiguration = {
-      logDriver = "awslogs"
-      options = {
-        "awslogs-group"         = aws_cloudwatch_log_group.log-group.id
-        "awslogs-region"        = data.aws_region.current.region
-        "awslogs-stream-prefix" = "${var.service_name}-${var.environment}"
+  main_container = merge(
+    {
+      name        = "main"
+      image       = var.image
+      entryPoint  = []
+      environment = local.task_env_variables
+      secrets     = var.secrets
+      essential   = true
+      logConfiguration = {
+        logDriver = "awslogs"
+        options = {
+          "awslogs-group"         = aws_cloudwatch_log_group.log-group.id
+          "awslogs-region"        = data.aws_region.current.region
+          "awslogs-stream-prefix" = "${var.service_name}-${var.environment}"
+        }
       }
-    }
-    portMappings = [
-      {
-        containerPort = var.container_port
-        hostPort      = var.container_port
-        protocol      = "tcp"
-      }
-    ]
-    cpu         = var.cpu
-    memory      = var.memory
-    networkMode = "awsvpc"
-  }
+      portMappings = [
+        {
+          containerPort = var.container_port
+          hostPort      = var.container_port
+          protocol      = "tcp"
+        }
+      ]
+      cpu         = var.cpu
+      memory      = var.memory
+      networkMode = "awsvpc"
+    },
+    // Sent only when set, so a service without dependencies keeps the same definition.
+    length(var.container_dependencies) == 0 ? {} : {
+      dependsOn = [for dependency in var.container_dependencies : {
+        containerName = dependency.container_name
+        condition     = dependency.condition
+      }]
+    },
+  )
 
-  sidecar_containers = [for s in var.sidecars : {
-    name         = s.name
-    image        = s.image
-    essential    = s.essential
-    environment  = s.environment_variables
-    secrets      = s.secrets
-    portMappings = s.port_mappings
-    cpu          = s.cpu
-    memory       = s.memory
-    logConfiguration = {
-      logDriver = "awslogs"
-      options = {
-        "awslogs-group"         = aws_cloudwatch_log_group.log-group.id
-        "awslogs-region"        = data.aws_region.current.region
-        "awslogs-stream-prefix" = "${s.name}-${var.environment}"
+  sidecar_containers = [for s in var.sidecars : merge(
+    {
+      name         = s.name
+      image        = s.image
+      essential    = s.essential
+      environment  = s.environment_variables
+      secrets      = s.secrets
+      portMappings = s.port_mappings
+      cpu          = s.cpu
+      memory       = s.memory
+      logConfiguration = {
+        logDriver = "awslogs"
+        options = {
+          "awslogs-group"         = aws_cloudwatch_log_group.log-group.id
+          "awslogs-region"        = data.aws_region.current.region
+          "awslogs-stream-prefix" = "${s.name}-${var.environment}"
+        }
       }
-    }
-  }]
+    },
+    // The provider knows no default for the attempt period, so ECS's own is sent to keep plans free of diffs.
+    s.restart ? { restartPolicy = { enabled = true, restartAttemptPeriod = 300 } } : {},
+  )]
 }
 
 resource "aws_ecs_task_definition" "aws-ecs-task" {
@@ -75,6 +88,14 @@ resource "aws_ecs_task_definition" "aws-ecs-task" {
 
   tags = {
     Name = "${var.service_name}-ecs-td"
+  }
+
+  // A variable's validation may read another variable only from OpenTofu 1.9, so this check stands here.
+  lifecycle {
+    precondition {
+      condition     = alltrue([for dependency in var.container_dependencies : contains([for sidecar in var.sidecars : sidecar.name], dependency.container_name)])
+      error_message = "Each container_dependencies container_name must name a sidecar."
+    }
   }
 }
 

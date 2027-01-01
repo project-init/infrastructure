@@ -169,6 +169,7 @@ variable "sidecars" {
     name                  = string
     image                 = string
     essential             = optional(bool, false)
+    restart               = optional(bool, false)
     environment_variables = optional(list(object({ name = string, value = string })), [])
     secrets               = optional(list(object({ name = string, valueFrom = string })), [])
     port_mappings = optional(list(object({ containerPort = number, hostPort = number,
@@ -177,7 +178,22 @@ variable "sidecars" {
     memory = optional(number, 0)
   }))
   default     = []
-  description = "Additional sidecar containers to run alongside the main container in the same task definition."
+  description = "Additional sidecar containers to run alongside the main container in the same task definition. With restart = true, ECS restarts a sidecar that exits after at least 5 minutes, without replacing the task; on EC2 that needs container agent 1.86.0 or later."
+}
+
+variable "container_dependencies" {
+  type = list(object({
+    container_name = string
+    condition      = string
+  }))
+  default     = []
+  nullable    = false
+  description = "The sidecars the main container waits for before it starts, and for what: START, COMPLETE, or SUCCESS. At shutdown, the main container stops before them. COMPLETE and SUCCESS need a sidecar that is not essential."
+
+  validation {
+    condition     = alltrue([for dependency in var.container_dependencies : contains(["START", "COMPLETE", "SUCCESS"], dependency.condition)])
+    error_message = "Each container_dependencies condition must be START, COMPLETE, or SUCCESS. Sidecars here have no health check, so none can be HEALTHY."
+  }
 }
 
 variable "sidecars_cpu" {

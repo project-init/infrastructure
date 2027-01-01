@@ -72,7 +72,10 @@ locals {
         }
       },
       sidecar.privileged ? { privileged = true } : {},
+      // The provider knows no default for the attempt period, so ECS's own is sent to keep plans free of diffs.
+      sidecar.restart ? { restartPolicy = { enabled = true, restartAttemptPeriod = 300 } } : {},
       sidecar.command == null ? {} : { command = sidecar.command },
+      length(sidecar.secrets) == 0 ? {} : { secrets = sidecar.secrets },
       length(sidecar.mount_points) == 0 ? {} : {
         mountPoints = [for mount in sidecar.mount_points : {
           sourceVolume  = mount.source_volume
