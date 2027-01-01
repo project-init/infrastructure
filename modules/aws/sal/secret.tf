@@ -9,7 +9,8 @@
 # - github-app: the GitHub App's ID and private key.
 # - models: the model providers' keys (gommon's configs.Agents). Only the agent worker gets it.
 #
-# An API run beside the module keeps its own secret; the module creates none for it.
+# An API run beside the module keeps its own secret; the module creates none for it. The issues token, at the end, is no
+# credential anyone fills, so it is not one of these.
 locals {
   secret_keys = merge({
     jira       = ["JIRA_BASE_URL", "JIRA_EMAIL", "JIRA_API_KEY"]
@@ -45,4 +46,27 @@ resource "aws_secretsmanager_secret_version" "keys" {
   secret_string_wo_version = 1
 
   depends_on = [module.secret]
+}
+
+# The GitHub tokens the refresh-issues-token cron job (cron.tf) stores for the API, with a GitHub project only. The job
+# alone writes it and the API alone reads it (iam.tf). Terraform sets no value, not even a first one: the job adds 72
+# versions a day, so Secrets Manager would soon remove Terraform's, and the next apply would put it back over the live
+# tokens.
+resource "aws_secretsmanager_secret" "issues_token" {
+  count = local.github_enabled ? 1 : 0
+
+  name        = "sal-issues-token-${var.environment}"
+  description = "GitHub tokens that reach only the issues of SAL's issues repositories. The refresh-issues-token cron job replaces them every 20 minutes; do not edit."
+  kms_key_id  = aws_kms_key.issues_token[0].arn
+
+  # Deleted at once: its tokens last an hour, and a secret kept for recovery would hold the name when a GitHub project
+  # is added back.
+  recovery_window_in_days = 0
+}
+
+# The key has AWS's default policy, so IAM policies decide who uses it, as for the other secrets' keys.
+resource "aws_kms_key" "issues_token" {
+  count = local.github_enabled ? 1 : 0
+
+  description = "KMS Key for sal-issues-token in ${var.environment}"
 }

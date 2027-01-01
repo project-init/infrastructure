@@ -35,8 +35,13 @@ locals {
     }
   }
 
-  # SAL's API and salctl look every project they are given up in Jira, so they get these alone.
-  jira_projects = { for key, project in local.projects : key => project if project.source == "jira" }
+  # The API reads each kind from a variable of its own (api_env).
+  jira_projects   = { for key, project in local.projects : key => project if project.source == "jira" }
+  github_projects = { for key, project in local.projects : key => project if project.source == "github" }
+
+  # Whether any project is GitHub's. The issues token's secret (secret.tf), the cron job that writes it (cron.tf), and
+  # the API's access to it (iam.tf) exist only then.
+  github_enabled = length(local.github_projects) > 0
 
   # The account's partition, such as aws, and the start of every role ARN in the account, for the ARNs built here.
   partition = split(":", data.aws_caller_identity.current.arn)[1]
@@ -90,8 +95,9 @@ locals {
       scan_tickets_cron = ["github-app", "license"]
     }
     deployment = {
-      review_intake_cron = ["github-app"]
-      api                = ["jira", "license"]
+      review_intake_cron        = ["github-app"]
+      refresh_issues_token_cron = ["github-app"]
+      api                       = concat(length(local.jira_projects) > 0 ? ["jira"] : [], ["license"])
     }
   }
   # The agent worker leaves out the models secret's Bedrock keys when it calls Bedrock as a role (bedrock.tf).
@@ -142,13 +148,21 @@ locals {
     for key in keys(local.projects) : key => { for role_key, role in local.agent_run_roles : "AGENT_AWS_ROLE_ARN" => role.arn if role_key == key }
   }
 
+  # TICKET_TYPE is the type of the tickets the agent worker creates from review findings, Task unless set. A project
+  # whose types leave Task out gets its first type, or the scan would never pick those tickets up.
+  created_ticket_env = {
+    for key, project in local.projects : key => {
+      for index, type in project.ticket_types : "TICKET_TYPE" => type if index == 0 && !contains([for name in project.ticket_types : lower(name)], "task")
+    }
+  }
+
   # APPROVED_STATUS, IN_PROGRESS_STATUS, and REVIEW_STATUS decide how an implement job moves its ticket:
   # the ticket worker claims it in progress when it queues the job, the job re-asserts that, and it moves
   # to review once its pull requests are opened; a move the workflow refuses leaves the job stuck. The
   # ready plan's comment names APPROVED_STATUS. Before a job runs, the worker checks that its ticket's
   # status still calls for the job, as the ticket worker decided when it queued it.
   agent_worker_env = {
-    for key, project in local.projects : key => merge(local.common_env, local.issues_env[key], local.agent_queue_env[key], local.agent_aws_env[key], local.bedrock_env, {
+    for key, project in local.projects : key => merge(local.common_env, local.issues_env[key], local.agent_queue_env[key], local.agent_aws_env[key], local.created_ticket_env[key], local.bedrock_env, {
       # The models each weight runs, and the weight each job runs when its ticket names none, in cleanenv's map form,
       # weight:model,... with no spaces. cleanenv splits each pair at its first colon, so a model ID may hold colons, as
       # Bedrock's do; the variables' validations keep out commas and spaces.
@@ -213,8 +227,8 @@ locals {
     } : {})
   }
 
-  # The review intake's name: the deployment's tasks have no project key, so it is the project prefix's sal alone.
-  intake_name = trimsuffix(format(local.project_name_format, ""), "-")
+  # The name of the deployment's cron jobs: they have no project key, so it is the project prefix's sal alone.
+  deployment_name = trimsuffix(format(local.project_name_format, ""), "-")
 
   # The review intake (cron.tf) routes each pull request to the first project, in var.projects' order, whose repos list
   # its repository, and sends to that project's agent queue; a revision of SAL's own pull request goes to its ticket's
@@ -236,6 +250,30 @@ locals {
     ])
   })
 
+  # The job that keeps the API's GitHub tokens fresh (cron.tf). It names the secret it writes, which holds no value
+  # until its first run.
+  refresh_issues_token_cron_env = merge(local.common_env, {
+    CRON_JOB_TYPE       = "refresh-issues-token"
+    ISSUES_REPOSITORIES = join(",", values(local.github_projects)[*].issues_repository)
+  }, local.issues_token_env)
+
+  # ISSUES_TOKEN_SECRET: the secret the job writes and the API reads as it runs. Empty with no GitHub project.
+  issues_token_env = { for secret in aws_secretsmanager_secret.issues_token : "ISSUES_TOKEN_SECRET" => secret.name }
+
+  # What the API reads of every project, whatever its source.
+  api_projects = {
+    for key, project in local.projects : key => {
+      key               = key
+      issueTypes        = project.ticket_types
+      updatedWithinDays = project.updated_within_days
+
+      ticketQueueUrl           = module.ticket_queue[key].queue_url
+      agentQueueUrl            = module.agent_queue[key].queue_url
+      ticketDeadLetterQueueUrl = module.ticket_queue[key].dlq_url
+      agentDeadLetterQueueUrl  = module.agent_queue[key].dlq_url
+    }
+  }
+
   # What an API run beside the module reads from it (the api_inputs output's env), as strings. The API's own settings,
   # such as PORT, BASE_URL, and its sign-in, come from whoever runs it.
   #
@@ -243,23 +281,22 @@ locals {
   # - PROJECTS: JSON array of {key, assessStatuses: [string], approvedStatus, inProgressStatus, reviewStatus,
   #   issueTypes: [string], updatedWithinDays (number), ticketQueueUrl, agentQueueUrl, ticketDeadLetterQueueUrl,
   #   agentDeadLetterQueueUrl}, for the Jira projects alone.
+  # - GITHUB_PROJECTS, with a GitHub project only: the same for the GitHub projects, with issuesRepository in place of
+  #   the statuses. It is a variable of its own because an API that does not know it would look its projects up in Jira.
+  # - ISSUES_TOKEN_SECRET, with a GitHub project only.
   # - Not here: the Jira and license credentials, which the platform sets from the secrets (api_inputs.secrets).
-  api_env = merge(local.common_env, {
+  api_env = merge(local.common_env, local.issues_token_env, {
     PROJECTS = jsonencode([
-      for key, project in local.jira_projects : {
-        key               = key
-        assessStatuses    = project.assess_statuses
-        approvedStatus    = project.approved_status
-        inProgressStatus  = project.in_progress_status
-        reviewStatus      = project.review_status
-        issueTypes        = project.ticket_types
-        updatedWithinDays = project.updated_within_days
-
-        ticketQueueUrl           = module.ticket_queue[key].queue_url
-        agentQueueUrl            = module.agent_queue[key].queue_url
-        ticketDeadLetterQueueUrl = module.ticket_queue[key].dlq_url
-        agentDeadLetterQueueUrl  = module.agent_queue[key].dlq_url
-      }
+      for key, project in local.jira_projects : merge(local.api_projects[key], {
+        assessStatuses   = project.assess_statuses
+        approvedStatus   = project.approved_status
+        inProgressStatus = project.in_progress_status
+        reviewStatus     = project.review_status
+      })
     ])
-  })
+    }, local.github_enabled ? {
+    GITHUB_PROJECTS = jsonencode([
+      for key, project in local.github_projects : merge(local.api_projects[key], { issuesRepository = project.issues_repository })
+    ])
+  } : {})
 }
