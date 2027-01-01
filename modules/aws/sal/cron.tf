@@ -1,4 +1,4 @@
-# For each project, queues a reconcile-ticket job on the project's ticket queue for every in-scope Jira ticket that is
+# For each project, queues a reconcile-ticket job on the project's ticket queue for every in-scope ticket that is
 # missing or outdated in the context bucket, then exits.
 module "scan_tickets_cron" {
   source   = "project-init/cron/aws"
@@ -24,7 +24,7 @@ module "scan_tickets_cron" {
   # ECS Task
   image                 = each.value.images.cronjob
   environment_variables = local.task_env[each.key].scan_tickets_cron
-  secrets               = local.task_secrets.scan_tickets_cron
+  secrets               = local.task_secrets[each.value.source].scan_tickets_cron
 
   cpu    = local.settings[each.key].scan_tickets_cron.cpu
   memory = local.settings[each.key].scan_tickets_cron.memory
@@ -71,7 +71,7 @@ module "review_intake_cron" {
   # ECS Task: the deployment's cronjob image, not a project's override, as it serves every project.
   image                 = var.images.cronjob
   environment_variables = [for name, value in local.review_intake_cron_env : { name = name, value = value }]
-  secrets               = local.task_secrets.review_intake_cron
+  secrets               = local.task_secrets.deployment.review_intake_cron
 
   cpu    = local.review_intake_cron.cpu
   memory = local.review_intake_cron.memory

@@ -1,5 +1,5 @@
-# For each project, consumes the project's ticket queue, copies each job's ticket from Jira to the context bucket, and
-# queues an assess or implement job on the project's agent queue for each ticket that needs one.
+# For each project, consumes the project's ticket queue, copies each job's ticket from its source to the context bucket,
+# and queues an assess or implement job on the project's agent queue for each ticket that needs one.
 module "ticket_worker" {
   source   = "project-init/worker-service/aws"
   version  = "0.6.0"
@@ -26,7 +26,7 @@ module "ticket_worker" {
   # ECS Task
   image                 = each.value.images.worker
   environment_variables = local.task_env[each.key].ticket_worker
-  secrets               = local.task_secrets.ticket_worker
+  secrets               = local.task_secrets[each.value.source].ticket_worker
 
   cpu    = local.settings[each.key].ticket_worker.cpu
   memory = local.settings[each.key].ticket_worker.memory
@@ -88,7 +88,7 @@ module "agent_worker" {
   # ECS Task
   image                 = each.value.images.worker
   environment_variables = local.task_env[each.key].agent_worker
-  secrets               = local.task_secrets.agent_worker
+  secrets               = local.task_secrets[each.value.source].agent_worker
 
   cpu    = local.settings[each.key].agent_worker.cpu
   memory = local.settings[each.key].agent_worker.memory

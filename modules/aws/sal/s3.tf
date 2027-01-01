@@ -6,11 +6,32 @@ module "label_context_bucket" {
   name      = "context"
 }
 
+locals {
+  # How long tickets are kept, whatever their source. Tickets only. A pull request's sync record must live as long as
+  # the pull request can be reopened: an expired record would make the review intake see the pull request for the first
+  # time again and lose its mark.
+  ticket_lifecycle = {
+    # S3 skips transitioning objects under 128 KB by default, so mostly attachments move.
+    transitions = [{
+      days          = 30
+      storage_class = "GLACIER_IR"
+    }]
+
+    # Matches Glacier Instant Retrieval's 90-day minimum storage charge.
+    expiration_days = 90
+
+    # Required by the module; inert while versioning is off.
+    noncurrent_expiration_days             = 1
+    abort_incomplete_multipart_upload_days = 7
+  }
+}
+
 # Holds each ticket's assessment (the content it was made from and the answer), its attachments, its agent session, and
-# the ticket worker's watermark state, under jira/, the review intake's records, under intake/, its sync records of
-# SAL's pull requests, under pulls/, and its record of each pull request it saw merged, under merges/, the agent worker's record of each agent
-# run, under runs/, and of each pull request review, under reviews/, and the API's record of each action an operator
-# asked for, under actions/. Public access is fully blocked and encryption is SSE-S3 (AES256) via the module defaults.
+# the ticket worker's watermark state, under jira/ or github/, whichever the ticket came from, the review intake's
+# records, under intake/, its sync records of SAL's pull requests, under pulls/, and its record of each pull request it
+# saw merged, under merges/, the agent worker's record of each agent run, under runs/, and of each pull request review,
+# under reviews/, and the API's record of each action an operator asked for, under actions/. Public access is fully
+# blocked and encryption is SSE-S3 (AES256) via the module defaults.
 module "context_bucket" {
   source  = "project-init/s3/aws"
   version = "0.1.0"
@@ -23,26 +44,8 @@ module "context_bucket" {
   versioning_enabled = false
 
   lifecycle_rules = [
-    {
-      id = "glacier-ir-then-expire"
-
-      # Tickets only. A pull request's sync record must live as long as the pull request can be reopened: an expired
-      # record would make the review intake see the pull request for the first time again and lose its mark.
-      prefix = "jira/"
-
-      # S3 skips transitioning objects under 128 KB by default, so mostly attachments move.
-      transitions = [{
-        days          = 30
-        storage_class = "GLACIER_IR"
-      }]
-
-      # Matches Glacier Instant Retrieval's 90-day minimum storage charge.
-      expiration_days = 90
-
-      # Required by the module; inert while versioning is off.
-      noncurrent_expiration_days             = 1
-      abort_incomplete_multipart_upload_days = 7
-    },
+    # Jira projects' tickets.
+    merge(local.ticket_lifecycle, { id = "glacier-ir-then-expire", prefix = "jira/" }),
     {
       id = "expire-run-records"
 
@@ -89,5 +92,7 @@ module "context_bucket" {
       noncurrent_expiration_days             = 1
       abort_incomplete_multipart_upload_days = 7
     },
+    # GitHub projects' tickets.
+    merge(local.ticket_lifecycle, { id = "github-glacier-ir-then-expire", prefix = "github/" }),
   ]
 }
