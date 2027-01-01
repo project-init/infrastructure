@@ -232,8 +232,10 @@ variable "sidecars" {
     image       = string
     command     = optional(list(string))
     environment = optional(list(object({ name = string, value = string })), [])
+    secrets     = optional(list(object({ name = string, valueFrom = string })), [])
     essential   = optional(bool, true)
     privileged  = optional(bool, false)
+    restart     = optional(bool, false)
     mount_points = optional(list(object({
       source_volume  = string
       container_path = string
@@ -249,7 +251,7 @@ variable "sidecars" {
   }))
   default     = []
   nullable    = false
-  description = "Containers that run beside the main one in the same task, sharing its network (localhost) and its volumes. Each logs to the worker's log group. An essential sidecar that stops stops the task. Sidecars have no cpu or memory of their own: the main container reserves the task's, and they share it."
+  description = "Containers that run beside the main one in the same task, sharing its network (localhost) and its volumes. Each logs to the worker's log group. An essential sidecar that stops stops the task. With restart = true, ECS restarts a sidecar that exits after at least 5 minutes, without replacing the task; on EC2 that needs container agent 1.86.0 or later. Sidecars have no cpu or memory of their own: the main container reserves the task's, and they share it. Grant read access to a sidecar's secrets through iam_policies."
 
   validation {
     condition     = length(distinct([for sidecar in var.sidecars : sidecar.name])) == length(var.sidecars) && !contains([for sidecar in var.sidecars : sidecar.name], "main")

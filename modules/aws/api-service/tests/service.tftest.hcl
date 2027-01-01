@@ -79,3 +79,50 @@ run "deployment_circuit_breaker_rolls_back_when_enabled" {
     error_message = "The service must enable the deployment circuit breaker with rollback when deployment_circuit_breaker is true."
   }
 }
+
+run "containers_send_no_optional_keys_by_default" {
+  assert {
+    condition = alltrue([
+      for c in jsondecode(aws_ecs_task_definition.aws-ecs-task.container_definitions) :
+      length(setintersection(keys(c), ["dependsOn", "restartPolicy"])) == 0
+    ])
+    error_message = "Without container_dependencies or restart, no container may carry either key."
+  }
+}
+
+run "sidecar_restarts_and_the_main_container_waits_for_it" {
+  variables {
+    sidecars               = [{ name = "sidecar", image = "sidecar:latest", restart = true }]
+    container_dependencies = [{ container_name = "sidecar", condition = "START" }]
+  }
+
+  assert {
+    condition     = jsondecode(aws_ecs_task_definition.aws-ecs-task.container_definitions)[1].restartPolicy == { enabled = true, restartAttemptPeriod = 300 }
+    error_message = "ECS must restart the sidecar, with the attempt period spelled out."
+  }
+
+  assert {
+    condition     = jsondecode(aws_ecs_task_definition.aws-ecs-task.container_definitions)[0].dependsOn == [{ containerName = "sidecar", condition = "START" }]
+    error_message = "The main container must wait for the sidecar to start."
+  }
+}
+
+run "rejects_a_healthy_dependency" {
+  command = plan
+
+  variables {
+    container_dependencies = [{ container_name = "sidecar", condition = "HEALTHY" }]
+  }
+
+  expect_failures = [var.container_dependencies]
+}
+
+run "rejects_a_dependency_on_an_unknown_sidecar" {
+  command = plan
+
+  variables {
+    container_dependencies = [{ container_name = "collector", condition = "START" }]
+  }
+
+  expect_failures = [aws_ecs_task_definition.aws-ecs-task]
+}
