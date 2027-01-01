@@ -10,7 +10,7 @@
 # each ticket an operator acts on.
 module "ticket_queue" {
   source   = "project-init/sqs/aws"
-  version  = "0.1.0"
+  version  = "0.1.1"
   for_each = local.projects
 
   name = format(local.queue_name_formats.ticket, each.value.name)
@@ -47,7 +47,7 @@ module "ticket_queue" {
 # job whose ticket another agent job holds goes back to it, delayed.
 module "agent_queue" {
   source   = "project-init/sqs/aws"
-  version  = "0.1.0"
+  version  = "0.1.1"
   for_each = local.projects
 
   name = format(local.queue_name_formats.agent, each.value.name)

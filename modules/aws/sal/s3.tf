@@ -13,7 +13,7 @@ module "label_context_bucket" {
 # asked for, under actions/. Public access is fully blocked and encryption is SSE-S3 (AES256) via the module defaults.
 module "context_bucket" {
   source  = "project-init/s3/aws"
-  version = "0.1.0"
+  version = "0.2.0"
 
   name    = "${module.label_context_bucket.id}-${var.environment}-${data.aws_caller_identity.current.account_id}"
   context = module.label_context_bucket.context
