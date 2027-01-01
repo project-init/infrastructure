@@ -6,13 +6,21 @@ variable "environment" {
 
 # Each project gets its own queues and policies, and a runtime runs its own workers and cron jobs for it. A project's
 # tasks read and write only its own objects in the context bucket: every object a ticket has sits under
-# jira/<TICKET-KEY>/ (internal/contextstore), and a ticket key starts with its project key; the review intake keeps SAL's
-# pull requests' sync records under pulls/<KEY>/.
+# jira/<TICKET-KEY>/ or github/<TICKET-KEY>/, its source (internal/contextstore), and a ticket key starts with its
+# project key; the review intake keeps SAL's pull requests' sync records under pulls/<KEY>/.
 variable "projects" {
   nullable = false
   type = list(object({
-    # The Jira project key, such as "SAL". The scan-tickets cron job searches this project only.
+    # The Jira project key, such as "SAL", or for a GitHub project a key of your choice: issue 12 of WEB's repository is
+    # ticket WEB-12. The scan-tickets cron job searches this project only.
     key = string
+
+    # The GitHub repository whose issues are the project's tickets, as https://github.com/<owner>/<repo>. Setting it
+    # makes this a GitHub project; any other is a Jira project. A GitHub project sets no statuses. A key keeps its
+    # source and its repository for life: branches and stored tickets carry only the key, so another repository's issue
+    # 12 would get the old issue's branch and plan. To move a project, give it a new key. The tasks read it from
+    # GITHUB_ISSUES_REPOSITORY.
+    issues_repository = optional(string)
 
     # The repositories the agent works on. Every agent run checks out all of them; the implement job pushes
     # sal/<ticket> branches to them and opens pull requests, so the GitHub App needs write access to each. The agent
@@ -30,7 +38,7 @@ variable "projects" {
     # the unassessed and approved tickets outside it that SAL has no records of.
     updated_within_days = optional(number, 7)
 
-    # Override any of the module's statuses for this project; the ones left out keep the module's.
+    # Override any of the module's statuses for this Jira project; the ones left out keep the module's.
     statuses = optional(object({
       assess      = optional(list(string))
       approved    = optional(string)
@@ -61,7 +69,7 @@ variable "projects" {
       parallel_runs = optional(number, 4)
     }), {})
   }))
-  description = "The Jira projects SAL serves. Each needs its key and repositories; ticket_types and statuses default to the module's."
+  description = "The projects SAL serves, each a Jira project, or a GitHub project when it sets issues_repository, the https://github.com/<owner>/<repo> whose issues are its tickets. Each needs its key and repositories; ticket_types and statuses default to the module's, and a GitHub project sets no statuses. A key keeps its source and its issues repository for life: give a project that moves a new key."
 
   # Lowercased, the key names the project's queues, policies, and tasks; Jira allows 2 to 10 characters.
   validation {
@@ -72,6 +80,33 @@ variable "projects" {
   validation {
     condition     = length(distinct([for project in var.projects : project.key])) == length(var.projects)
     error_message = "Every project key must be unique."
+  }
+
+  # SAL names the repository from this URL, so it takes one form, without the .git a clone URL may end in.
+  validation {
+    condition = alltrue([
+      for project in var.projects :
+      can(regex("^https://github\\.com/[A-Za-z0-9_-]+/[A-Za-z0-9._-]+$", project.issues_repository)) && !endswith(project.issues_repository, ".git")
+      if project.issues_repository != null
+    ])
+    error_message = "Every project's issues_repository must be https://github.com/<owner>/<repo>, with no .git or trailing slash, such as https://github.com/example-org/web."
+  }
+
+  # GitHub ignores the case of owner and repository names.
+  validation {
+    condition = (
+      length(distinct([for project in var.projects : lower(project.issues_repository) if project.issues_repository != null])) ==
+      length([for project in var.projects : project.key if project.issues_repository != null])
+    )
+    error_message = "No two projects may share an issues_repository: both would work on every issue."
+  }
+
+  validation {
+    condition = alltrue([
+      for project in var.projects : alltrue([for status in values(project.statuses) : status == null])
+      if project.issues_repository != null
+    ])
+    error_message = "A project with an issues_repository must not set statuses: SAL sets a GitHub project's statuses itself. Remove statuses from the project."
   }
 
   validation {
@@ -283,7 +318,7 @@ variable "ticket_types" {
   nullable    = false
   default     = ["Bug", "Task"]
   type        = list(string)
-  description = "The issue type names the scan-tickets cron job searches for, in the assess and approved statuses, for every project that sets none of its own. Tickets labeled sal-ignore or sal-stuck are always left out."
+  description = "The issue type names the scan-tickets cron job searches for, in the assess and approved statuses, for every project that sets none of its own. A GitHub issue with no type is always in scope. Tickets labeled sal-ignore or sal-stuck are always left out."
 }
 
 # SAL assesses tickets in the assess statuses. Moving a ticket to the approved status approves implementing its plan.
@@ -309,7 +344,7 @@ variable "statuses" {
     in_progress = optional(string, "In Progress")
     review      = optional(string, "Ready for Review")
   })
-  description = "The Jira statuses that drive SAL, for every project that does not override them."
+  description = "The Jira statuses that drive SAL, for every Jira project that does not override them. GitHub projects do not use them."
 
   validation {
     condition = (

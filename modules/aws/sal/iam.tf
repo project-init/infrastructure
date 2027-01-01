@@ -18,26 +18,29 @@ data "aws_iam_policy" "secret_read" {
 
 locals {
   task_secret_read = {
-    for task, kinds in local.task_secret_kinds : task => [
-      for kind in kinds : data.aws_iam_policy.secret_read[kind].policy if contains(keys(local.secret_keys), kind)
-    ]
+    for source, tasks in local.task_secret_kinds : source => {
+      for task, kinds in tasks : task => [
+        for kind in kinds : data.aws_iam_policy.secret_read[kind].policy if contains(keys(local.secret_keys), kind)
+      ]
+    }
   }
 }
 
 locals {
-  # The context bucket's top-level prefixes, each as the ARN its objects' ARNs start with: tickets under jira/
-  # (contextstore.TicketPrefix), and pull request sync records, merge records, run records, action records, and review
-  # records under pulls/, merges/, runs/, actions/, and reviews/, each by project key (models.PullRequestRecordsPrefix,
-  # MergeRecordsPrefix, RunRecordsPrefix, ActionRecordsPrefix, and ReviewRecordsPrefix), and the review intake's
-  # records under intake/, which are the deployment's (models.IntakeRecordsPrefix).
+  # The context bucket's top-level prefixes, each as the ARN its objects' ARNs start with: tickets under their source,
+  # jira/ or github/ (contextstore.TicketPrefix), and pull request sync records, merge records, run records, action
+  # records, and review records under pulls/, merges/, runs/, actions/, and reviews/, each by project key
+  # (models.PullRequestRecordsPrefix, MergeRecordsPrefix, RunRecordsPrefix, ActionRecordsPrefix, and
+  # ReviewRecordsPrefix), and the review intake's records under intake/, which are the deployment's
+  # (models.IntakeRecordsPrefix).
   bucket_prefix_arn = {
-    for prefix in ["jira", "pulls", "merges", "runs", "actions", "reviews", "intake"] : prefix => "${module.context_bucket.bucket_arn}/${prefix}"
+    for prefix in ["jira", "github", "pulls", "merges", "runs", "actions", "reviews", "intake"] : prefix => "${module.context_bucket.bucket_arn}/${prefix}"
   }
 
-  # Every object a ticket has sits under jira/<TICKET-KEY>/, and a ticket key is its project key, a hyphen, and a
+  # Every object a ticket has sits under <source>/<TICKET-KEY>/, and a ticket key is its project key, a hyphen, and a
   # number, so this matches exactly one project's tickets.
   project_objects_arn = {
-    for key, project in local.projects : key => "${local.bucket_prefix_arn.jira}/${key}-*"
+    for key, project in local.projects : key => "${local.bucket_prefix_arn[project.source]}/${key}-*"
   }
 
   # A project's pull request sync records.
@@ -123,7 +126,7 @@ data "aws_iam_policy_document" "context_bucket_read_write" {
 data "aws_iam_policy_document" "ticket_worker" {
   for_each = local.projects
 
-  source_policy_documents = concat(local.task_secret_read.ticket_worker, [
+  source_policy_documents = concat(local.task_secret_read[each.value.source].ticket_worker, [
     data.aws_iam_policy_document.context_bucket_read_write[each.key].json,
     module.ticket_queue[each.key].receiver_policy_json,
     module.agent_queue[each.key].sender_policy_json,
@@ -135,7 +138,7 @@ resource "aws_iam_policy" "ticket_worker" {
   for_each = local.projects
 
   name        = "${each.value.name}-${var.environment}-ticket-worker"
-  description = "What the SAL ${each.key} ticket worker needs: the Jira and license secrets, the project's tickets in the context bucket, its queue, and sending to the agent queue."
+  description = "What the SAL ${each.key} ticket worker needs: the ${each.value.source == "jira" ? "Jira" : "GitHub App"} and license secrets, the project's tickets in the context bucket, its queue, and sending to the agent queue."
   policy      = data.aws_iam_policy_document.ticket_worker[each.key].json
 }
 
@@ -225,7 +228,7 @@ data "aws_iam_policy_document" "review_records_read_write" {
 data "aws_iam_policy_document" "agent_worker" {
   for_each = local.projects
 
-  source_policy_documents = concat(local.task_secret_read.agent_worker, [
+  source_policy_documents = concat(local.task_secret_read[each.value.source].agent_worker, [
     data.aws_iam_policy_document.context_bucket_read_write[each.key].json,
     data.aws_iam_policy_document.run_records_write[each.key].json,
     data.aws_iam_policy_document.review_records_read_write[each.key].json,
@@ -239,7 +242,7 @@ resource "aws_iam_policy" "agent_worker" {
   for_each = local.projects
 
   name        = "${each.value.name}-${var.environment}-agent-worker"
-  description = "What the SAL ${each.key} agent worker needs: the Jira, license, GitHub App, and models secrets, the project's tickets, run records, and review records in the context bucket, and its queue."
+  description = "What the SAL ${each.key} agent worker needs: the ${each.value.source == "jira" ? "Jira, " : ""}license, GitHub App, and models secrets, the project's tickets, run records, and review records in the context bucket, and its queue."
   policy      = data.aws_iam_policy_document.agent_worker[each.key].json
 }
 
@@ -247,7 +250,7 @@ resource "aws_iam_policy" "agent_worker" {
 data "aws_iam_policy_document" "scan_tickets_cron" {
   for_each = local.projects
 
-  source_policy_documents = concat(local.task_secret_read.scan_tickets_cron, [
+  source_policy_documents = concat(local.task_secret_read[each.value.source].scan_tickets_cron, [
     data.aws_iam_policy_document.context_bucket_read[each.key].json,
     module.ticket_queue[each.key].sender_policy_json,
     data.aws_iam_policy_document.deny_exec.json,
@@ -258,7 +261,7 @@ resource "aws_iam_policy" "scan_tickets_cron" {
   for_each = local.projects
 
   name        = "${each.value.name}-${var.environment}-scan-tickets-cron"
-  description = "What the SAL ${each.key} scan-tickets cron needs: the Jira and license secrets, reading the project's tickets in the context bucket, and sending to the ticket queue."
+  description = "What the SAL ${each.key} scan-tickets cron needs: the ${each.value.source == "jira" ? "Jira" : "GitHub App"} and license secrets, reading the project's tickets in the context bucket, and sending to the ticket queue."
   policy      = data.aws_iam_policy_document.scan_tickets_cron[each.key].json
 }
 
@@ -312,7 +315,7 @@ data "aws_iam_policy_document" "agent_queues_send" {
 }
 
 data "aws_iam_policy_document" "review_intake_cron" {
-  source_policy_documents = concat(local.task_secret_read.review_intake_cron, [
+  source_policy_documents = concat(local.task_secret_read.deployment.review_intake_cron, [
     data.aws_iam_policy_document.intake_records_read_write.json,
     data.aws_iam_policy_document.agent_queues_send.json,
     data.aws_iam_policy_document.deny_exec.json,
@@ -331,7 +334,7 @@ resource "aws_iam_policy" "review_intake_cron" {
 # name the objects, queues, and keys of every project by pattern (locals.tf), so the policy stays one size however many
 # projects there are, well under IAM's limit for a managed policy, which aws_iam_policy.api checks.
 #
-# In the context bucket, it reads every ticket's assessment and assess-queued record, and every pull request sync
+# In the context bucket, it reads every Jira ticket's assessment and assess-queued record, and every pull request sync
 # record, merge record, run record, and action record, and writes action records: the record of each action an
 # operator asks for, which it reads back to replay a request sent again and for a ticket's activity. It never deletes
 # one: they expire by lifecycle rule. It never reads a ticket's attachments or agent sessions, which can hold what an
@@ -419,7 +422,7 @@ data "aws_iam_policy_document" "api_queues" {
 # (api_queues); and the deny on ECS Exec. Leave the policy's description as it is, even where it lists fewer
 # grants than this: changing it replaces the policy, which a client that attached it outside this module cannot apply.
 data "aws_iam_policy_document" "api" {
-  source_policy_documents = concat(local.task_secret_read.api, [
+  source_policy_documents = concat(local.task_secret_read.deployment.api, [
     data.aws_iam_policy_document.api_context_bucket.json,
     data.aws_iam_policy_document.api_queues.json,
     data.aws_iam_policy_document.deny_exec.json,
