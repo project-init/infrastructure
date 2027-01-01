@@ -30,7 +30,8 @@ variable "projects" {
       description = string
     }))
 
-    # Override the module's ticket_types for this project.
+    # Override the module's ticket_types for this project. The tickets SAL creates from review findings are Tasks, or the
+    # project's first type when its types leave Task out.
     ticket_types = optional(list(string))
 
     # The scan-tickets cron job searches only tickets created or updated in the last this many days; adding a label to
@@ -158,7 +159,7 @@ variable "images" {
     worker  = string
     cronjob = string
   })
-  description = "The image URLs every project's tasks run, unless a project overrides them with its images field, such as { worker = \"<registry>/software-assembly-line-worker:v1.2.3\", cronjob = \"<registry>/software-assembly-line-cronjob:v1.2.3\" }. Both workers run the worker image, each picking its flavor with WORKER_TYPE; both cron jobs run the cronjob image, each picking its job with CRON_JOB_TYPE."
+  description = "The image URLs every project's tasks run, unless a project overrides them with its images field, such as { worker = \"<registry>/software-assembly-line-worker:v1.2.3\", cronjob = \"<registry>/software-assembly-line-cronjob:v1.2.3\" }. Both workers run the worker image, each picking its flavor with WORKER_TYPE; the cron jobs run the cronjob image, each picking its job with CRON_JOB_TYPE."
 
   validation {
     condition     = trimspace(var.images.worker) != "" && trimspace(var.images.cronjob) != ""

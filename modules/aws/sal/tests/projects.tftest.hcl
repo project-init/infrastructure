@@ -110,6 +110,36 @@ override_data {
   }
 }
 
+# Mocked ARNs repeat across resources, so the issues token's secret and key get their own, and its grants name
+# themselves as the secrets' do.
+override_resource {
+  target = aws_secretsmanager_secret.issues_token[0]
+  values = {
+    arn = "arn:aws:secretsmanager:us-east-1:123456789012:secret:sal-issues-token-test-AbCdEf"
+  }
+}
+
+override_resource {
+  target = aws_kms_key.issues_token[0]
+  values = {
+    arn = "arn:aws:kms:us-east-1:123456789012:key/issues-token"
+  }
+}
+
+override_data {
+  target = data.aws_iam_policy_document.issues_token_read[0]
+  values = {
+    json = "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"issues-token-read\"}]}"
+  }
+}
+
+override_data {
+  target = data.aws_iam_policy_document.issues_token_write[0]
+  values = {
+    json = "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"issues-token-write\"}]}"
+  }
+}
+
 variables {
   environment            = "test"
   ignore_comments_before = "2026-12-01T09:00:00Z"
@@ -150,8 +180,30 @@ run "tasks_reach_their_own_projects_tickets" {
   }
 }
 
-run "tasks_get_their_sources_settings" {
+run "tasks_get_their_projects_settings" {
   command = plan
+
+  # The module's ticket_types, which leave Task out, a project's with it, and a project's without it.
+  variables {
+    ticket_types = ["Epic", "Bug"]
+    projects = [
+      {
+        key   = "APP"
+        repos = [{ url = "https://github.com/example-org/app.git", description = "The app." }]
+      },
+      {
+        key               = "WEB"
+        issues_repository = "https://github.com/example-org/web"
+        ticket_types      = ["Bug", "task"]
+        repos             = [{ url = "https://github.com/example-org/web.git", description = "The web app." }]
+      },
+      {
+        key          = "OPS"
+        ticket_types = ["Story", "Bug"]
+        repos        = [{ url = "https://github.com/example-org/ops.git", description = "The tooling." }]
+      },
+    ]
+  }
 
   assert {
     condition = alltrue([
@@ -173,10 +225,18 @@ run "tasks_get_their_sources_settings" {
     }
     error_message = "A Jira project's tasks must get their status settings and no GITHUB_ISSUES_REPOSITORY."
   }
+
+  assert {
+    condition = {
+      for key in ["APP", "WEB", "OPS"] : key => [for variable in local.task_env[key].agent_worker : variable.value if variable.name == "TICKET_TYPE"]
+    } == { APP = ["Epic"], WEB = [], OPS = ["Story"] }
+    error_message = "Only a project whose ticket types leave out Task must get TICKET_TYPE, its first type."
+  }
 }
 
-run "tasks_read_their_sources_secrets" {
-  command = plan
+# Applied, as the next run is: a plan does not know the policies that name the issues token.
+run "tasks_reach_their_own_secrets" {
+  command = apply
 
   assert {
     condition = {
@@ -187,6 +247,9 @@ run "tasks_read_their_sources_secrets" {
         github_ticket_worker = data.aws_iam_policy_document.ticket_worker["WEB"]
         github_agent_worker  = data.aws_iam_policy_document.agent_worker["WEB"]
         github_scan_tickets  = data.aws_iam_policy_document.scan_tickets_cron["WEB"]
+        review_intake        = data.aws_iam_policy_document.review_intake_cron
+        refresh_issues_token = data.aws_iam_policy_document.refresh_issues_token_cron[0]
+        api                  = data.aws_iam_policy_document.api
       } : name => join(",", sort(flatten([for json in document.source_policy_documents : jsondecode(json).Statement[*].Sid])))
       } == {
       jira_ticket_worker   = "jira,license"
@@ -195,8 +258,11 @@ run "tasks_read_their_sources_secrets" {
       github_ticket_worker = "github-app,license"
       github_agent_worker  = "github-app,license,models"
       github_scan_tickets  = "github-app,license"
+      review_intake        = "github-app"
+      refresh_issues_token = "github-app,issues-token-write"
+      api                  = "issues-token-read,jira,license"
     }
-    error_message = "A GitHub project's tasks must read the GitHub App secret and never the Jira one."
+    error_message = "Each task must read its own secrets alone: a GitHub project's never the Jira one. Only the refresh-issues-token job may write the issues token, and only the API may read it."
   }
 
   assert {
@@ -207,12 +273,101 @@ run "tasks_read_their_sources_secrets" {
   }
 }
 
-run "api_and_salctl_get_jira_projects_alone" {
+run "issues_token_is_the_jobs_to_write_and_the_apis_to_read" {
+  command = apply
+
+  assert {
+    condition = {
+      for name, document in {
+        write = data.aws_iam_policy_document.issues_token_write[0]
+        read  = data.aws_iam_policy_document.issues_token_read[0]
+      } : name => { for statement in document.statement : join(",", statement.resources) => join(",", statement.actions) }
+      } == {
+      write = {
+        (aws_secretsmanager_secret.issues_token[0].arn) = "secretsmanager:PutSecretValue"
+        (aws_kms_key.issues_token[0].arn)               = "kms:GenerateDataKey"
+      }
+      read = {
+        (aws_secretsmanager_secret.issues_token[0].arn) = "secretsmanager:GetSecretValue"
+        (aws_kms_key.issues_token[0].arn)               = "kms:Decrypt"
+      }
+    }
+    error_message = "The job must only write the issues token, and the API only read it, each with its key."
+  }
+
+  assert {
+    condition     = contains(local.sal_resource_arns, aws_kms_key.issues_token[0].arn) && startswith(aws_secretsmanager_secret.issues_token[0].name, "sal-")
+    error_message = "The agent roles' deny must cover the issues token secret, by its sal- name, and its key."
+  }
+
+  assert {
+    condition = length(setintersection(
+      flatten(data.aws_iam_policy_document.setup.statement[*].resources),
+      [aws_secretsmanager_secret.issues_token[0].arn, aws_kms_key.issues_token[0].arn],
+    )) == 0
+    error_message = "The setup policy must not reach the issues token."
+  }
+}
+
+run "github_project_reaches_the_api_and_salctl" {
   command = plan
 
   assert {
-    condition     = jsondecode(output.api_inputs.env.PROJECTS)[*].key == ["APP"] && output.setup.projects[*].key == ["APP"]
-    error_message = "The api_inputs and setup outputs must leave GitHub projects out."
+    condition = (
+      [for project in jsondecode(output.api_inputs.env.PROJECTS) : [project.key, project.approvedStatus]] == [["APP", "Ready"]] &&
+      [for project in jsondecode(output.api_inputs.env.GITHUB_PROJECTS) : [project.key, project.issuesRepository]] == [["WEB", "https://github.com/example-org/web"]]
+    )
+    error_message = "PROJECTS must list the Jira projects alone, which an API that does not know GITHUB_PROJECTS looks up in Jira, and GITHUB_PROJECTS the GitHub ones."
+  }
+
+  assert {
+    condition     = toset(keys(jsondecode(output.api_inputs.env.GITHUB_PROJECTS)[0])) == toset(["key", "issuesRepository", "issueTypes", "updatedWithinDays", "ticketQueueUrl", "agentQueueUrl", "ticketDeadLetterQueueUrl", "agentDeadLetterQueueUrl"])
+    error_message = "A project in GITHUB_PROJECTS must have the fields the API reads, and no status."
+  }
+
+  assert {
+    condition     = output.setup.version == 4 && jsonencode({ for project in output.setup.projects : project.key => project.issues_repository }) == jsonencode({ APP = null, WEB = "https://github.com/example-org/web" })
+    error_message = "The setup output must be version 4 and list every project, each with its issues_repository."
+  }
+
+  assert {
+    condition = (
+      local.refresh_issues_token_cron_env.ISSUES_REPOSITORIES == "https://github.com/example-org/web" &&
+      local.refresh_issues_token_cron_env.ISSUES_TOKEN_SECRET == "sal-issues-token-test" &&
+      output.api_inputs.env.ISSUES_TOKEN_SECRET == "sal-issues-token-test"
+    )
+    error_message = "The refresh-issues-token job must get the GitHub projects' repositories, and the secret the API reads."
+  }
+
+  assert {
+    condition     = contains(data.aws_iam_policy_document.api_context_bucket.statement[1].resources, "${module.context_bucket.bucket_arn}/github/*/assessment.json")
+    error_message = "The API must read GitHub tickets' assessments."
+  }
+}
+
+run "no_github_project" {
+  command = plan
+
+  variables {
+    projects = [{
+      key   = "APP"
+      repos = [{ url = "https://github.com/example-org/app.git", description = "The app." }]
+    }]
+  }
+
+  assert {
+    condition     = length(module.refresh_issues_token_cron) == 0 && length(aws_secretsmanager_secret.issues_token) == 0
+    error_message = "A deployment with no GitHub project must have no refresh-issues-token job and no issues token."
+  }
+
+  assert {
+    condition     = toset(keys(output.api_inputs.env)) == toset(["S3_BUCKET", "PROJECTS"])
+    error_message = "A deployment with no GitHub project must give the API no GitHub setting."
+  }
+
+  assert {
+    condition     = !anytrue([for arn in data.aws_iam_policy_document.api_context_bucket.statement[1].resources : strcontains(arn, "/github/")])
+    error_message = "A deployment with no GitHub project must not let the API read github/."
   }
 }
 
@@ -228,8 +383,13 @@ run "no_jira_project" {
   }
 
   assert {
-    condition     = output.api_inputs.env.PROJECTS == "[]" && length(output.setup.projects) == 0
-    error_message = "A deployment with no Jira project must plan, with no project for the API or salctl."
+    condition     = output.api_inputs.env.PROJECTS == "[]" && output.api_inputs.secrets[*].name == ["LICENSE"]
+    error_message = "A deployment with no Jira project must give the API no Jira project and no Jira key."
+  }
+
+  assert {
+    condition     = sort(flatten([for json in data.aws_iam_policy_document.api.source_policy_documents : jsondecode(json).Statement[*].Sid])) == tolist(["issues-token-read", "license"])
+    error_message = "The API must not read the Jira secret of a deployment with no Jira project."
   }
 }
 

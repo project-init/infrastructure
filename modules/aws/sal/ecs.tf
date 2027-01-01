@@ -48,6 +48,15 @@ locals {
     memory           = 512
   }
 
+  # The deployment's issues token job (cron.tf). GitHub expires each token after an hour, so at 20 minutes two runs in a
+  # row can fail before the API loses its access.
+  refresh_issues_token_cron = {
+    schedule_expression = "rate(20 minutes)"
+    schedule_enabled    = true
+    cpu                 = 256
+    memory              = 512
+  }
+
   # The agent workers run on SAL's cluster's EC2 capacity provider. The ticket workers and cron jobs run on Fargate and
   # take no capacity provider.
   agent_capacity_providers = [
