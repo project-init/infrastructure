@@ -99,6 +99,13 @@ variable "deployment_maximum_percent" {
   }
 }
 
+variable "deployment_circuit_breaker" {
+  type        = bool
+  default     = false
+  nullable    = false
+  description = "Whether ECS stops a deployment whose tasks keep failing to start or turn healthy, and rolls back to the last completed deployment. After a rollback, the next plan moves the service back to the newest task definition revision, so applying it without a fix deploys the failed revision again."
+}
+
 ########################################################################################################################
 ### ECS Task
 ########################################################################################################################
@@ -117,6 +124,13 @@ variable "environment_variables" {
   }))
   default     = []
   description = "The environment variables to use for the service."
+}
+
+variable "log_retention_days" {
+  type        = number
+  default     = 7
+  nullable    = false
+  description = "How many days CloudWatch keeps the worker's logs."
 }
 
 variable "secrets" {
