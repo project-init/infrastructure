@@ -11,7 +11,7 @@ module "sal" {
   vpc_id             = "vpc-0123456789abcdef0"
   private_subnet_ids = ["subnet-0123456789abcdef0", "subnet-0fedcba9876543210"]
 
-  # Run the images of the SAL release this module's version names.
+  # Run the images of one SAL release; the module's README says which releases work with this version.
   images = {
     worker  = "public.ecr.aws/project-init/software-assembly-line-worker:vX.X.X"
     cronjob = "public.ecr.aws/project-init/software-assembly-line-cronjob:vX.X.X"
